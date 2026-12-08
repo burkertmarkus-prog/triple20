@@ -214,11 +214,24 @@
       });
     }
     if(manager)for(const m of matches){
-      const card=add(adminPanel,'details');
-      add(card,'summary',`${m.player_a} – ${m.player_b} · ${stamp(m.closes_at)}`);
-      let choice;
-      const f=form(card,'Ergebnis speichern',()=>{const [score_a,score_b]=choice.value.split(':').map(Number);return run(client.from('t20_tip_matches').update({score_a,score_b}).eq('id',m.id).select('id').single());},async()=>{[m.score_a,m.score_b]=choice.value.split(':').map(Number);card.open=false;},status);
-      prepare(f,slot=>{choice=select(slot,'Offizielles Ergebnis',[['','Bitte wählen'],...possibilities(m.target)],m.score_a===null?'':`${m.score_a}:${m.score_b}`);choice.required=true;});
+      const pairing=`${m.player_a} – ${m.player_b}`;
+      let choice,submitted;
+      const f=form(adminPanel,'Speichern',()=>{
+        submitted=choice.value.split(':').map(Number);
+        const [score_a,score_b]=submitted;
+        return run(client.from('t20_tip_matches').update({score_a,score_b}).eq('id',m.id).select('id').single());
+      },async()=>{[m.score_a,m.score_b]=submitted;status.textContent=`${pairing}: ${submitted.join(':')} online gespeichert.`;},status);
+      f.classList.add('t20-tip-admin-row');
+      f.lastElementChild.setAttribute('aria-label',`Ergebnis speichern: ${pairing}`);
+      prepare(f,slot=>{
+        const match=add(slot,'div');match.className='t20-tip-admin-match';
+        add(match,'strong',pairing);add(match,'small',stamp(m.closes_at));
+        choice=add(slot,'select');
+        choice.setAttribute('aria-label',`Offizielles Ergebnis: ${pairing}`);
+        for(const [value,label] of [['','Ergebnis'],...possibilities(m.target)])add(choice,'option',label).value=value;
+        choice.value=m.score_a===null?'':`${m.score_a}:${m.score_b}`;
+        choice.required=true;
+      });
     }
     if(manager){
       add(adminPanel,'h3','Paarung anlegen');let a,b,round,deadline;
