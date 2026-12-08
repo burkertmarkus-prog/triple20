@@ -79,6 +79,7 @@
       <div id="publicHomeStatus" class="public-home-status" role="status"></div>
       <div class="public-home-lead">
         <article id="publicFeatureStory" class="public-feature-story" aria-labelledby="publicHomeTitle"></article>
+        <div id="homeNewsShare" class="hidden"><a id="homeNewsWhatsApp" class="secondary" target="_blank" rel="noopener noreferrer">↗ Auf WhatsApp teilen</a><small id="homeNewsShareStatus" role="status"></small></div>
         <aside class="public-next-panel" aria-labelledby="publicNextTitle">
           <div class="public-portal-heading public-editable-heading"><div><span id="publicInfoEyebrow">TERMINE</span><h2 id="publicNextTitle">Als Nächstes</h2></div><button class="secondary public-home-edit hidden" type="button" data-home-editor="info">Bearbeiten</button></div>
           <div id="publicNextEvents" class="public-next-events"></div>
@@ -395,10 +396,12 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261208-147"></script>
-  <script src="pwa.js?v=20261208-147"></script>
-  <script src="tippspiel.js?v=20261208-147"></script>
+  <script src="app.js?v=20261208-148"></script>
+  <script src="pwa.js?v=20261208-148"></script>
+  <script src="tippspiel.js?v=20261208-148"></script>
   <style>
+    #homeNewsShare:not(.hidden){display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.45rem 0}
+    #homeNewsWhatsApp{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .7rem;text-decoration:none}
     #t20-tip-dialog .t20-tip-player {color:inherit;text-decoration:none}
     #t20-tip-dialog .t20-tip-player span {margin-inline-start:.2em;opacity:.65;font-size:.75em}
     #t20-tip-dialog .t20-tip-player:hover {text-decoration:underline;text-underline-offset:.2em}

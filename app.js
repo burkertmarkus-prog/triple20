@@ -2088,14 +2088,51 @@ function publicHomeNextEventsHtml(upcoming=[]){
 }
 function renderHomeNewsImage(news=publicHomeNewsItems()[publicHomeNewsIndex]||publicHomeNewsItems()[0]){const feature=$('#publicFeatureStory');if(!feature)return;const image=news.fallback?'':homeNewsImageUrl(news.id),position=['top','bottom'].includes(news.imagePosition)?news.imagePosition:'center',layout=news.imageLayout==='full'?'full':'right';feature.classList.toggle('has-background-image',!!image);feature.classList.toggle('image-layout-right',!!image&&layout==='right');feature.classList.toggle('custom-news-image',news.id!=='main');feature.style.backgroundPosition=`center ${position}`;feature.style.setProperty('--home-news-position',position);feature.style.setProperty('--home-news-image',image?`url(${JSON.stringify(image)})`:'none')}
 function stopHomeNewsSlider(){if(publicHomeNewsTimer){clearInterval(publicHomeNewsTimer);publicHomeNewsTimer=null}}
-function renderHomeNewsSlide(){const feature=$('#publicFeatureStory');if(!feature)return;const items=publicHomeNewsItems();publicHomeNewsIndex=Math.max(0,Math.min(items.length-1,publicHomeNewsIndex));const news=items[publicHomeNewsIndex];feature.innerHTML=publicHomeFeatureHtml(publicHomeNewsPast,news,items.length);renderHomeNewsImage(news)}
-function startHomeNewsSlider(){stopHomeNewsSlider();const items=publicHomeNewsItems();if(items.length<2||$('#publicHomeSection')?.classList.contains('hidden'))return;publicHomeNewsTimer=setInterval(()=>{publicHomeNewsIndex=(publicHomeNewsIndex+1)%publicHomeNewsItems().length;renderHomeNewsSlide()},9000)}
-function changeHomeNewsSlide(direction){const count=publicHomeNewsItems().length;if(count<2)return;const index=Number(direction);publicHomeNewsIndex=Number.isFinite(index)?Math.max(0,Math.min(count-1,index)):direction==='prev'?(publicHomeNewsIndex-1+count)%count:(publicHomeNewsIndex+1)%count;renderHomeNewsSlide();startHomeNewsSlider()}
+let homeNewsSharePhoto=null;
+function linkedHomeNewsId(){return new URLSearchParams(location.search).get('news')||''}
+function homeNewsShareLinks(news){
+  const link=new URL(location.pathname,location.origin);
+  link.searchParams.set('news',news.id);
+  const text=`${news.title.trim()}\n${link.href}`;
+  return {text,whatsapp:'https://wa.me/?text='+encodeURIComponent(text)};
+}
+function renderHomeNewsShare(news){
+  const box=$('#homeNewsShare'),button=$('#homeNewsWhatsApp'),notice=$('#homeNewsShareStatus');
+  if(!box||!button||!notice)return;
+  const eligible=!news.fallback&&!!news.title?.trim();
+  box.classList.toggle('hidden',!eligible);
+  if(!eligible){button.removeAttribute('href');button.onclick=null;homeNewsSharePhoto=null;return;}
+  const {text,whatsapp}=homeNewsShareLinks(news),image=homeNewsImageUrl(news.id);
+  button.href=whatsapp;notice.textContent='';
+  if(homeNewsSharePhoto?.url!==image){
+    const pending={url:image,file:null};homeNewsSharePhoto=pending;
+    if(image&&typeof navigator.share==='function'&&typeof navigator.canShare==='function'){
+      fetch(image,{credentials:'omit'}).then(response=>response.ok?response.blob():null).then(blob=>{
+        const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[blob?.type];
+        if(ext&&blob.size>0&&blob.size<=16*1024*1024)pending.file=new File([blob],'Triple20-News.'+ext,{type:blob.type});
+      }).catch(()=>{});
+    }
+  }
+  button.onclick=event=>{
+    const file=homeNewsSharePhoto?.file;
+    if(!file||!navigator.canShare?.({files:[file],text}))return;
+    event.preventDefault();
+    navigator.share({files:[file],text}).catch(error=>{
+      if(error.name!=='AbortError'&&button.href===whatsapp){
+        homeNewsSharePhoto=null;
+        notice.textContent='Foto konnte nicht geteilt werden. Tippe erneut, um den Link zu senden.';
+      }
+    });
+  };
+}
+function renderHomeNewsSlide(){const feature=$('#publicFeatureStory');if(!feature)return;const items=publicHomeNewsItems();publicHomeNewsIndex=Math.max(0,Math.min(items.length-1,publicHomeNewsIndex));const news=items[publicHomeNewsIndex];feature.innerHTML=publicHomeFeatureHtml(publicHomeNewsPast,news,items.length);renderHomeNewsImage(news);renderHomeNewsShare(news)}
+function startHomeNewsSlider(){stopHomeNewsSlider();const items=publicHomeNewsItems();if(items.some(item=>!item.fallback&&item.id===linkedHomeNewsId())||items.length<2||$('#publicHomeSection')?.classList.contains('hidden'))return;publicHomeNewsTimer=setInterval(()=>{publicHomeNewsIndex=(publicHomeNewsIndex+1)%publicHomeNewsItems().length;renderHomeNewsSlide()},9000)}
+function changeHomeNewsSlide(direction){const count=publicHomeNewsItems().length;if(count<2)return;if(linkedHomeNewsId()){const url=new URL(location.href);url.searchParams.delete('news');history.replaceState(history.state,'',url);}const index=Number(direction);publicHomeNewsIndex=Number.isFinite(index)?Math.max(0,Math.min(count-1,index)):direction==='prev'?(publicHomeNewsIndex-1+count)%count:(publicHomeNewsIndex+1)%count;renderHomeNewsSlide();startHomeNewsSlider()}
 function renderPublicHome({refreshRegistrations=true}={}){
   const status=$('#publicHomeStatus');if(!status)return;
   const records=publicTournamentRecords(),today=todayIso(),upcoming=records.filter(item=>item.planned&&item.date>=today),past=records.filter(item=>!item.planned).sort((a,b)=>(b.date||'').localeCompare(a.date||'')),live=liveCompetitionCards();
   status.innerHTML=T20Cloud.authResolved?'':'<span class="public-loading">Aktuelle Vereinsdaten werden geladen …</span>';
-  publicHomeNewsPast=past;publicHomeNewsIndex=Math.min(publicHomeNewsIndex,publicHomeNewsItems().length-1);renderHomeNewsSlide();startHomeNewsSlider();
+  publicHomeNewsPast=past;const items=publicHomeNewsItems(),linked=items.findIndex(item=>!item.fallback&&item.id===linkedHomeNewsId());publicHomeNewsIndex=linked>=0?linked:Math.min(publicHomeNewsIndex,items.length-1);renderHomeNewsSlide();startHomeNewsSlider();
   const info=appSettings.home?.info||defaultSettings.home.info;$('#publicInfoEyebrow').textContent=info.eyebrow||'TERMINE';$('#publicNextTitle').textContent=info.title||'Als Nächstes';document.querySelector('.public-next-panel [data-home-editor]')?.classList.toggle('hidden',!isFullAdmin());
   $('#publicNextEvents').innerHTML=publicHomeNextEventsHtml(upcoming);
   const liveGames=$('#publicLiveGames'),liveDetails=$('#publicLiveDetails'),liveTournamentData=liveTvCompetitions();liveDetails?.classList.toggle('is-empty-live',!live.length);liveDetails?.classList.toggle('hidden',!live.length);liveGames.innerHTML=live.join('');
@@ -2482,7 +2519,7 @@ function renderClubDuelTv(){
 function updateAppUrl(area,extras={},replace=false){
   if(applyingRoute)return;
   const url=new URL(location.href);url.searchParams.set('bereich',area);
-  ['produkt','kategorie','bewerb','spieler','duell'].forEach(key=>{const value=extras[key];if(value)url.searchParams.set(key,value);else url.searchParams.delete(key)});
+  ['produkt','kategorie','bewerb','spieler','duell','news'].forEach(key=>{const value=extras[key];if(value)url.searchParams.set(key,value);else url.searchParams.delete(key)});
   const next=url.pathname+(url.searchParams.size?`?${url.searchParams}`:'')+url.hash;
   history[replace?'replaceState':'pushState']({},document.title,next);
   updatePageMetadata(area);
