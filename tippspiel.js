@@ -143,13 +143,18 @@
       const bar=add(panel,'div');bar.className='t20-tip-session';
       const i=sessions.indexOf(session);
       function go(next){session=next;lastSession.set(event.id,next);draw();}
-      action(bar,'‹',()=>go(sessions[i-1])).disabled=i===0||saving;
+      const prev=action(bar,'‹',()=>go(sessions[i-1]));prev.disabled=i===0||saving;prev.setAttribute('aria-label','Vorherige Session');
       const picker=select(bar,'Session · Tippschluss (MEZ)',sessions.map(x=>[x,stamp(x)+' Uhr']),session);
       picker.disabled=saving;picker.onchange=()=>go(picker.value);
-      action(bar,'›',()=>go(sessions[i+1])).disabled=i===sessions.length-1||saving;
+      const next=action(bar,'›',()=>go(sessions[i+1]));next.disabled=i===sessions.length-1||saving;next.setAttribute('aria-label','Nächste Session');
       const visible=matches.filter(m=>m.closes_at===session);
       const closed=m=>Date.now()>=Date.parse(m.closes_at)||m.score_a!==null;
-      add(panel,'p',`${visible.length} Spiele · ${visible.filter(m=>ownTips.has(m.id)).length} gespeichert · Tippschluss zum Sessionbeginn`);
+      const savedCount=visible.filter(m=>ownTips.has(m.id)).length;
+      const oneFormat=visible.length>0&&visible.every(m=>matchFormat(m)===matchFormat(visible[0]));
+      add(panel,'p',`${visible.length} Spiele · ${savedCount} gespeichert · Tippschluss zum Sessionbeginn`).className='t20-tip-desktop';
+      const mobileSummary=add(panel,'div');mobileSummary.className='t20-tip-mobile-summary';
+      if(oneFormat)add(mobileSummary,'span',matchFormat(visible[0]));
+      add(mobileSummary,'strong',`${savedCount}/${visible.length} gespeichert`);
       const filter=add(bar,'label','Nur ungetippte');const check=add(filter,'input');check.type='checkbox';check.checked=onlyOpen;
       check.onchange=()=>{onlyOpen=check.checked;draw();};
       const savedBar=add(panel,'div');savedBar.className='t20-tip-save';
@@ -172,13 +177,21 @@
       for(const m of visible.filter(m=>!onlyOpen||!closed(m)&&(!ownTips.has(m.id)||drafts.has(m.id)))){
         const row=add(list,'div');row.className='t20-tip-row';
         const tip=ownTips.get(m.id),current=tip?`${tip.sets_a}:${tip.sets_b}`:'';
-        const pairing=add(row,'div'), names=add(pairing,'strong');
+        const pairing=add(row,'div'), names=add(pairing,'strong');pairing.className='t20-tip-pairing';
         addPlayer(names,m.player_a);add(names,'span',' – ');addPlayer(names,m.player_b);
-        add(pairing,'br');add(pairing,'small',matchFormat(m));
+        add(pairing,'small',matchFormat(m)).className=oneFormat?'t20-tip-match-format t20-tip-desktop':'t20-tip-match-format';
         if(!closed(m)){
           const field=select(row,'Satztipp',[['','– : –'],...possibilities(m.target)],drafts.get(m.id)||current);
-          const hint=add(row,'small');
-          const mark=()=>{hint.textContent=drafts.has(m.id)?'Nicht gespeichert':current?'Gespeichert ✓':'Offen';};
+          field.setAttribute('aria-label',`Satztipp: ${m.player_a} gegen ${m.player_b}`);
+          field.parentElement.className='t20-tip-pick';
+          const hint=add(row,'small');hint.className='t20-tip-desktop';
+          const badge=add(pairing,'small');badge.className='t20-tip-mobile-badge';badge.setAttribute('role','status');
+          const mark=()=>{
+            const draft=drafts.has(m.id);
+            hint.textContent=draft?'Nicht gespeichert':current?'Gespeichert ✓':'Offen';
+            badge.textContent=draft?'Entwurf':current?'✓ Gespeichert':'';
+            badge.dataset.state=draft?'draft':current?'saved':'open';
+          };
           field.onchange=()=>{if(!field.value||field.value===current){drafts.delete(m.id);field.value=current;}else drafts.set(m.id,field.value);mark();dirty();};
           mark();
         }else{
@@ -191,7 +204,7 @@
             const b=ev.currentTarget;b.disabled=true;
             try{
               const rows=await run(client.rpc('t20_tip_match_overview',{match_key:m.id}));
-              add(row,'p',rows.length?rows.map(t=>`${t.nickname}: ${t.sets_a}:${t.sets_b}`).join(' · '):'Keine sichtbaren Tipps.');
+              add(row,'p',rows.length?rows.map(t=>`${t.nickname}: ${t.sets_a}:${t.sets_b}`).join(' · '):'Keine sichtbaren Tipps.').className='t20-tip-match-overview';
             }catch(e){status.textContent=e.message;b.disabled=false;}
           });
         }
