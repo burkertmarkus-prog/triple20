@@ -35,6 +35,22 @@
   let canLeave=()=>true;
   action(dialog,'Schließen',()=>{if(canLeave())dialog.close();});
   dialog.addEventListener('cancel',e=>{if(!canLeave())e.preventDefault();});
+  add(dialog,'p','Tippe das genaue Satzergebnis und speichere deine Tipps vor Beginn der jeweiligen Session.');
+  const rules=add(dialog,'details');rules.className='t20-tip-bonus';
+  add(rules,'summary','Tippregeln & Punkte');
+  const ruleList=add(rules,'ul');
+  add(ruleList,'li','Du kannst Session für Session tippen. Bis zum angezeigten Tippschluss (MEZ) kannst du deine Tipps ändern. Tipps anderer siehst du erst nach Tippschluss.');
+  add(ruleList,'li','Ein falscher Sieger bringt 0 Punkte. Bei richtigem Sieger zählt entweder die Siegerwertung oder die höhere Wertung für das exakte Satzergebnis – nicht beides.');
+  add(ruleList,'li','Bonustipp vor WM-Start: Wähle vier verschiedene Halbfinalisten und einen davon als Weltmeister. Es gibt 2 Punkte pro richtigem Halbfinalisten und zusätzlich 5 für den richtigen Weltmeister.');
+  add(ruleList,'li','Bei gleicher Gesamtpunktzahl entscheiden die exakten Spieltipps. Sind auch diese gleich, wird der Platz geteilt.');
+  const scoring=add(rules,'table');
+  const scoringHead=add(add(scoring,'thead'),'tr');
+  for(const label of ['Runde','Sieger richtig','Ergebnis exakt'])add(scoringHead,'th',label).scope='col';
+  const scoringBody=add(scoring,'tbody');
+  rounds.forEach(([,winner,exact],i)=>{
+    const row=add(scoringBody,'tr');
+    add(row,'th',labels[i]).scope='row';add(row,'td',winner);add(row,'td',exact);
+  });
   const status=add(dialog,'p');status.setAttribute('role','status');
   const content=add(dialog,'div');
   let eventId='',generation=0;
