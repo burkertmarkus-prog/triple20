@@ -2,10 +2,34 @@
   'use strict';
   const rounds = [[3,1,2],[3,2,3],[4,3,4],[4,4,5],[5,5,7],[6,6,8],[7,7,9]];
   const labels = ['1. Runde','2. Runde','3. Runde','Achtelfinale','Viertelfinale','Halbfinale','Finale'];
-  const playerProfiles = new Map([
-    ['luke littler','https://3rada.pdc.tv/players/luke-littler'],
-    ['joe cullen','https://vidoe.pdc.tv/players/joe-cullen']
-  ]);
+  // Verified against the JustDarts sitemap for the 2026/27 WM field.
+  const playerProfiles = new Set(`
+    adam-gawlas adam-sevada alan-soutar alexander-merkx andras-borbely andrew-gilding anton-ostlund
+    archie-self beau-greaves ben-robb bradley-brooks brayden-hall brendan-dolan brody-klinge
+    callan-rydz cameron-crabtree cameron-menzies carl-wilson charlie-manby chris-dobey christian-kist
+    christian-perez connor-scutt cor-dekker cristo-reyes damon-heta daniel-klose daniel-larsson
+    danny-noppert darius-labanauskas darryl-pilgrim daryl-gurney dave-chisnall david-cameron david-fidler
+    david-munyua dawid-herberg derek-coulson dirk-van-duijvenbode fallon-sherrock fred-krueger gabriel-clemens
+    gary-anderson gary-mawson gemma-hayter gerwyn-price gian-van-veen greg-ritchie haruki-muramatsu
+    henry-coates ian-white jack-drayton jamai-van-den-herik james-hurrell james-wade jeffrey-de-graaf
+    jeffrey-de-zwaan jermaine-wattimena jesus-salate jim-long jimmy-van-schie joe-cullen joe-hunt
+    jonny-clayton jose-marques josh-rock jurjen-van-der-velde justin-hood kam-weng-cheng karel-sedlacek
+    kaya-baysal keane-barry kevin-doets kim-huybrechts krzysztof-ratajski leon-weber lihao-wen
+    lisa-ashton lok-yin-lee lukas-wenig luke-humphries luke-littler luke-woodhouse madars-razma
+    maik-kuivenhoven mal-cuming man-lok-leung mario-vandenbogaerde martin-schindler max-hopp mensur-suljovic
+    michael-smith michael-van-gerwen mickey-mansell mike-de-decker motomu-sakai nathan-aspinall niels-zonneveld
+    niko-springer nitin-kumar owen-bates paolo-nebrida paul-krohne peter-wright raymond-smith
+    raymond-van-barneveld ricardo-pietreczko richard-veenstra ricky-evans ritchie-edhouse rob-cross robert-owen
+    ross-smith rudie-van-staden rusty-jake-rodriguez ryan-joyce ryan-searle ryuta-arihara scott-williams
+    sebastian-bialecki stef-kosters stephen-bunting tom-bissell tom-sykes tommy-morris vicky-pruim
+    wessel-nijman william-oconnor
+  `.trim().split(/\s+/));
+  const profileAliases = new Map([['rob-owen','robert-owen'],['cam-crabtree','cameron-crabtree']]);
+  function playerProfileUrl(name){
+    const key=String(name).toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    const slug=profileAliases.get(key)||key;
+    return playerProfiles.has(slug)?'https://justdarts.net/players/'+slug:'';
+  }
   const add = (parent, tag, value) => {
     const el = document.createElement(tag); if (value != null) el.textContent = value; parent.append(el); return el;
   };
@@ -13,11 +37,10 @@
     const box = add(parent,'label',label), el = add(box,'input'); el.type=type; el.value=value; el.required=true; return el;
   };
   function addPlayer(parent,name){
-    const profile=playerProfiles.get(String(name).trim().toLowerCase());
-    const url=profile||'https://www.google.com/search?'+new URLSearchParams({q:`site:pdc.tv "${name}" darts`});
+    const url=playerProfileUrl(name);
+    if(!url){add(parent,'span',name);return;}
     const link=add(parent,'a',name);link.className='t20-tip-player';link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-    const hint=profile?'PDC-Profil öffnen':'Bei der PDC nach diesem Spieler suchen';
-    link.title=hint+' (neuer Tab)';
+    link.title='Spielerprofil auf JustDarts öffnen (neuer Tab)';
     link.setAttribute('aria-label',name+' – '+link.title);
     add(link,'span','↗').setAttribute('aria-hidden','true');
   }
