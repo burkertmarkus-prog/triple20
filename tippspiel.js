@@ -71,9 +71,10 @@
   const button=add(document.querySelector('#showLoginBtn').parentElement,'button','WM-Tippspiel');
   button.type='button';button.className='ghost';
   const dialog=add(document.body,'dialog');dialog.id='t20-tip-dialog';
-  const heading=add(dialog,'h2','Darts-Tippspiel');heading.id='t20-tip-title';dialog.setAttribute('aria-labelledby',heading.id);
+  const header=add(dialog,'header');header.className='t20-tip-header';
+  const heading=add(header,'h2','Darts-Tippspiel');heading.id='t20-tip-title';dialog.setAttribute('aria-labelledby',heading.id);
   let canLeave=()=>true;
-  action(dialog,'Schließen',()=>{if(canLeave())dialog.close();});
+  action(header,'Schließen',()=>{if(canLeave())dialog.close();});
   dialog.addEventListener('cancel',e=>{if(!canLeave())e.preventDefault();});
   add(dialog,'p','Tippe das genaue Satzergebnis und speichere deine Tipps vor Beginn der jeweiligen Session.');
   const rules=add(dialog,'details');rules.className='t20-tip-bonus';

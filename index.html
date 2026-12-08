@@ -395,9 +395,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261208-146"></script>
-  <script src="pwa.js?v=20261208-146"></script>
-  <script src="tippspiel.js?v=20261208-146"></script>
+  <script src="app.js?v=20261208-147"></script>
+  <script src="pwa.js?v=20261208-147"></script>
+  <script src="tippspiel.js?v=20261208-147"></script>
   <style>
     #t20-tip-dialog .t20-tip-player {color:inherit;text-decoration:none}
     #t20-tip-dialog .t20-tip-player span {margin-inline-start:.2em;opacity:.65;font-size:.75em}
@@ -429,7 +429,7 @@
     @media(max-width:550px){
       #t20-tip-dialog{padding:12px;box-sizing:border-box}
       #t20-tip-dialog .t20-tip-desktop {display:none}
-      #t20-tip-dialog .t20-tip-session {background:color-mix(in srgb, Canvas 88%, #14a69a);padding:.5rem;border-radius:.6rem;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end}
+      #t20-tip-dialog .t20-tip-session {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end}
       #t20-tip-dialog .t20-tip-session select {width:100%;min-width:0;min-height:44px}
       #t20-tip-dialog .t20-tip-session button {min-width:44px;min-height:44px}
       #t20-tip-dialog .t20-tip-session label:last-child {grid-column:1/-1;display:flex;align-items:center;gap:.45rem}
@@ -438,9 +438,17 @@
       #t20-tip-dialog .t20-tip-pairing {min-width:0;overflow-wrap:anywhere;line-height:1.3}
       #t20-tip-dialog .t20-tip-pick {font-size:0}
       #t20-tip-dialog .t20-tip-pick select {min-height:44px;font-size:1rem}
-      #t20-tip-dialog .t20-tip-mobile-badge:not(:empty) {display:table;margin-top:.2rem;padding:.07rem .35rem;border-radius:1rem;font-size:.72rem;background:color-mix(in srgb, Canvas 82%, #14a69a)}
-      #t20-tip-dialog .t20-tip-mobile-badge[data-state=draft] {background:color-mix(in srgb, Canvas 82%, #eea312)}
+      #t20-tip-dialog .t20-tip-mobile-badge:not(:empty) {display:table;margin-top:.2rem;padding:.07rem .35rem;border-radius:1rem;font-size:.72rem}
     }
+    #t20-tip-dialog {--tip-blue:#0759dc;--tip-tint:color-mix(in srgb, Canvas 88%, #1261e8);--tip-surface:color-mix(in srgb, Canvas 97%, #1261e8);--tip-line:color-mix(in srgb, Canvas 74%, #1261e8);background:var(--tip-tint)}
+    #t20-tip-dialog .t20-tip-header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem;background:var(--tip-blue);color:#fff;border-radius:.65rem;padding:.65rem .8rem}
+    #t20-tip-dialog .t20-tip-header h2 {margin:0;color:inherit}
+    #t20-tip-dialog .t20-tip-header button {background:#fff;color:#12366d;border-color:#fff;margin:0}
+    #t20-tip-dialog .t20-tip-session,#t20-tip-dialog .t20-tip-tabs,#t20-tip-dialog details,#t20-tip-dialog table {background:var(--tip-surface);padding:.5rem;border-radius:.6rem}
+    #t20-tip-dialog .t20-tip-tabs button[aria-pressed=true],#t20-tip-dialog .t20-tip-save button {background:var(--tip-blue);color:#fff;border-color:var(--tip-blue)}
+    #t20-tip-dialog .t20-tip-row,#t20-tip-dialog .t20-tip-admin-row {background:var(--tip-surface);border:1px solid var(--tip-line);border-radius:.5rem;margin:.25rem 0;padding:.4rem .5rem}
+    #t20-tip-dialog th,#t20-tip-dialog .t20-tip-me,#t20-tip-dialog .t20-tip-mobile-badge {background:var(--tip-tint)}
+    #t20-tip-dialog .t20-tip-mobile-badge[data-state=draft] {background:color-mix(in srgb, Canvas 82%, #eea312)}
   </style>
 </body>
 </html>
