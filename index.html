@@ -79,7 +79,6 @@
       <div id="publicHomeStatus" class="public-home-status" role="status"></div>
       <div class="public-home-lead">
         <article id="publicFeatureStory" class="public-feature-story" aria-labelledby="publicHomeTitle"></article>
-        <div id="homeNewsShare" class="hidden"><a id="homeNewsWhatsApp" class="secondary" target="_blank" rel="noopener noreferrer">↗ Auf WhatsApp teilen</a><small id="homeNewsShareStatus" role="status"></small></div>
         <aside class="public-next-panel" aria-labelledby="publicNextTitle">
           <div class="public-portal-heading public-editable-heading"><div><span id="publicInfoEyebrow">TERMINE</span><h2 id="publicNextTitle">Als Nächstes</h2></div><button class="secondary public-home-edit hidden" type="button" data-home-editor="info">Bearbeiten</button></div>
           <div id="publicNextEvents" class="public-next-events"></div>
@@ -396,12 +395,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261208-148"></script>
-  <script src="pwa.js?v=20261208-148"></script>
-  <script src="tippspiel.js?v=20261208-148"></script>
+  <script src="app.js?v=20261209-149"></script>
+  <script src="pwa.js?v=20261209-149"></script>
+  <script src="tippspiel.js?v=20261209-149"></script>
   <style>
-    #homeNewsShare:not(.hidden){display:flex;flex-wrap:wrap;gap:.45rem;align-items:center;margin:.45rem 0}
-    #homeNewsWhatsApp{display:inline-flex;align-items:center;min-height:44px;padding:.35rem .7rem;text-decoration:none}
+    .public-feature-story .public-news-admin-actions{position:absolute;z-index:3;top:18px;right:18px;display:flex;align-items:center;gap:6px}
+    .public-feature-story .public-news-admin-actions .public-news-edit{position:static}
+    #homeNewsShare:not(.hidden){display:flex}
+    #homeNewsWhatsApp{display:inline-grid;place-items:center;box-sizing:border-box;width:34px;height:34px;min-height:34px;padding:0;text-decoration:none}
+    #homeNewsShareStatus:not(:empty){position:absolute;top:100%;right:0;width:min(220px,70vw);background:#102744;color:#fff;padding:.35rem;border-radius:.35rem}
+    @media(max-width:760px){.public-feature-story .public-news-admin-actions{top:12px;right:12px}}
     #t20-tip-dialog .t20-tip-player {color:inherit;text-decoration:none}
     #t20-tip-dialog .t20-tip-player span {margin-inline-start:.2em;opacity:.65;font-size:.75em}
     #t20-tip-dialog .t20-tip-player:hover {text-decoration:underline;text-underline-offset:.2em}

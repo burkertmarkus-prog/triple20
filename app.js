@@ -2071,7 +2071,7 @@ function updateHomeNewsItem(id,patch={},persist=false){
 function homeNewsImageUrl(id='main'){return T20Cloud.homeNewsImageSignedUrls?.[id]||(id==='main'?T20Cloud.homeNewsImageSignedUrl:'')||''}
 function homeNewsSelectedProfiles(news={}){return(news.profileIds||[]).map(id=>{const member=(T20Cloud.publicMembers||[]).find(item=>String(item.id)===String(id))||(T20Cloud.adminProfiles||[]).find(item=>String(item.id)===String(id));if(!member)return null;return{id:String(member.id),name:member.nickname||member.display_name||'Mitglied',photo:memberAvatarUrl(member.id)}}).filter(Boolean).slice(0,2)}
 function publicHomeFeatureHtml(past=[],news=publicHomeNewsItems()[0],slideCount=1){
-  const custom=news.id!=='main',edit=isFullAdmin()?`<button class="secondary public-home-edit public-news-edit" type="button" data-home-editor="news" data-home-news-id="${esc(news.id)}">Bearbeiten</button>`:'',championships=past.filter(record=>/vereinsmeister/i.test(`${record.name||''} ${record.eventName||''}`)),source=championships[0]||past[0],controls=slideCount>1?`<div class="public-news-slider-controls" aria-label="DCA News wechseln"><button type="button" data-news-slide="prev" aria-label="Vorherige News">‹</button><div>${publicHomeNewsItems().map((item,index)=>`<button type="button" data-news-slide="${index}" class="${index===publicHomeNewsIndex?'active':''}" aria-label="News ${index+1} anzeigen"></button>`).join('')}</div><button type="button" data-news-slide="next" aria-label="Nächste News">›</button></div>`:'';
+  const custom=news.id!=='main',edit=isFullAdmin()?`<div class="public-news-admin-actions"><button class="secondary public-home-edit public-news-edit" type="button" data-home-editor="news" data-home-news-id="${esc(news.id)}">Bearbeiten</button><div id="homeNewsShare" class="hidden"><a id="homeNewsWhatsApp" class="secondary public-home-edit public-news-edit" target="_blank" rel="noopener noreferrer" aria-label="Auf WhatsApp teilen" title="Auf WhatsApp teilen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4M7 11H5v10h14V11h-2"/></svg></a><small id="homeNewsShareStatus" role="status"></small></div></div>`:'',championships=past.filter(record=>/vereinsmeister/i.test(`${record.name||''} ${record.eventName||''}`)),source=championships[0]||past[0],controls=slideCount>1?`<div class="public-news-slider-controls" aria-label="DCA News wechseln"><button type="button" data-news-slide="prev" aria-label="Vorherige News">‹</button><div>${publicHomeNewsItems().map((item,index)=>`<button type="button" data-news-slide="${index}" class="${index===publicHomeNewsIndex?'active':''}" aria-label="News ${index+1} anzeigen"></button>`).join('')}</div><button type="button" data-news-slide="next" aria-label="Nächste News">›</button></div>`:'';
   const mark=`<div class="public-feature-mark" aria-hidden="true"><i></i><strong>DCA</strong><small>ACHENSEE</small></div>`,profiles=homeNewsSelectedProfiles(news),visual=profiles.length?`<div class="public-feature-winners custom-news-profiles">${profiles.map(profile=>{const avatar=profile.photo?`<img src="${esc(profile.photo)}" alt="Profilfoto von ${esc(profile.name)}">`:`<span>${esc(profile.name.charAt(0).toUpperCase())}</span>`;return`<button type="button" data-public-player="${esc(profile.id)}" aria-label="Profil von ${esc(profile.name)} öffnen">${avatar}<small>PROFIL</small><b>${esc(profile.name)}</b></button>`}).join('')}</div>`:`<div class="public-feature-mark" aria-hidden="true"><i></i><strong>DCA</strong><small>ACHENSEE</small></div>`;
   const media=automatic=>news.profileMode==='off'?'':news.profileMode==='selected'?(profiles.length?visual:''):automatic;
   const action=results=>news.buttonTarget==='off'?'':news.buttonTarget==='tips'?'<button class="primary public-feature-action" type="button" data-t20-tip-open>Zum Tippspiel <b>→</b></button>':results;
@@ -2098,8 +2098,8 @@ function homeNewsShareLinks(news){
 }
 function renderHomeNewsShare(news){
   const box=$('#homeNewsShare'),button=$('#homeNewsWhatsApp'),notice=$('#homeNewsShareStatus');
-  if(!box||!button||!notice)return;
-  const eligible=!news.fallback&&!!news.title?.trim();
+  if(!box||!button||!notice){homeNewsSharePhoto=null;return;}
+  const eligible=isFullAdmin()&&!news.fallback&&!!news.title?.trim();
   box.classList.toggle('hidden',!eligible);
   if(!eligible){button.removeAttribute('href');button.onclick=null;homeNewsSharePhoto=null;return;}
   const {text,whatsapp}=homeNewsShareLinks(news),image=homeNewsImageUrl(news.id);
@@ -2114,6 +2114,7 @@ function renderHomeNewsShare(news){
     }
   }
   button.onclick=event=>{
+    if(!isFullAdmin()){event.preventDefault();return;}
     const file=homeNewsSharePhoto?.file;
     if(!file||!navigator.canShare?.({files:[file],text}))return;
     event.preventDefault();
