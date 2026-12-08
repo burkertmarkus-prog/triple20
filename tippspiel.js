@@ -2,12 +2,26 @@
   'use strict';
   const rounds = [[3,1,2],[3,2,3],[4,3,4],[4,4,5],[5,5,7],[6,6,8],[7,7,9]];
   const labels = ['1. Runde','2. Runde','3. Runde','Achtelfinale','Viertelfinale','Halbfinale','Finale'];
+  const playerProfiles = new Map([
+    ['luke littler','https://3rada.pdc.tv/players/luke-littler'],
+    ['joe cullen','https://vidoe.pdc.tv/players/joe-cullen']
+  ]);
   const add = (parent, tag, value) => {
     const el = document.createElement(tag); if (value != null) el.textContent = value; parent.append(el); return el;
   };
   const input = (parent, label, type, value='') => {
     const box = add(parent,'label',label), el = add(box,'input'); el.type=type; el.value=value; el.required=true; return el;
   };
+  function addPlayer(parent,name){
+    const url=playerProfiles.get(String(name).trim().toLowerCase());
+    if(!url){add(parent,'span',name);return;}
+    const link=add(parent,'a',name);link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    link.setAttribute('aria-label',name+' – PDC-Profil (neuer Tab)');
+  }
+  function matchFormat(match){
+    const round=labels[match.round_no-1];
+    return [round,`Best of ${match.target*2-1} · ${match.target} Sätze zum Sieg`].filter(Boolean).join(' · ');
+  }
   const select = (parent, label, options, selected='') => {
     const el=add(add(parent,'label',label),'select');
     for (const [value,name] of options) {const option=add(el,'option',name);option.value=value;}
@@ -132,7 +146,9 @@
       for(const m of visible.filter(m=>!onlyOpen||!closed(m)&&(!ownTips.has(m.id)||drafts.has(m.id)))){
         const row=add(list,'div');row.className='t20-tip-row';
         const tip=ownTips.get(m.id),current=tip?`${tip.sets_a}:${tip.sets_b}`:'';
-        add(row,'strong',`${m.player_a} – ${m.player_b}`);
+        const pairing=add(row,'div'), names=add(pairing,'strong');
+        addPlayer(names,m.player_a);add(names,'span',' – ');addPlayer(names,m.player_b);
+        add(pairing,'br');add(pairing,'small',matchFormat(m));
         if(!closed(m)){
           const field=select(row,'Satztipp',[['','– : –'],...possibilities(m.target)],drafts.get(m.id)||current);
           const hint=add(row,'small');
