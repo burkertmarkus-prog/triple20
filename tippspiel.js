@@ -13,10 +13,13 @@
     const box = add(parent,'label',label), el = add(box,'input'); el.type=type; el.value=value; el.required=true; return el;
   };
   function addPlayer(parent,name){
-    const url=playerProfiles.get(String(name).trim().toLowerCase());
-    if(!url){add(parent,'span',name);return;}
-    const link=add(parent,'a',name);link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-    link.setAttribute('aria-label',name+' – PDC-Profil (neuer Tab)');
+    const profile=playerProfiles.get(String(name).trim().toLowerCase());
+    const url=profile||'https://www.google.com/search?'+new URLSearchParams({q:`site:pdc.tv "${name}" darts`});
+    const link=add(parent,'a',name);link.className='t20-tip-player';link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+    const hint=profile?'PDC-Profil öffnen':'Bei der PDC nach diesem Spieler suchen';
+    link.title=hint+' (neuer Tab)';
+    link.setAttribute('aria-label',name+' – '+link.title);
+    add(link,'span','↗').setAttribute('aria-hidden','true');
   }
   function matchFormat(match){
     const round=labels[match.round_no-1];
