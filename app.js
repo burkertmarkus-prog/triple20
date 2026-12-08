@@ -134,13 +134,16 @@ function save({queueCloud=true}={}){
 }
 async function publishLiveTournament({notifyOnError=false,additionalKeys=[]}={}){
   if(!isAdmin())return false;
-  if(!T20Cloud.client){if(notifyOnError)alert('Die Cloud-Verbindung ist noch nicht bereit. Bitte warte kurz und starte das Turnier anschließend erneut.');return false}
   // Die Boardbelegung wird gemeinsam mit jedem Ergebnis aktualisiert, aber in
   // einem getrennten Cloud-Bereich gespeichert. So kann eine TV-Umschaltung
   // niemals einen älteren Turnierstand zurückschreiben.
   syncActiveCompetition();nativeSetItem('dartTournament',JSON.stringify(state));
   tvBoardAssignments(liveTvCompetitions());persistTvSettings({queueCloud:false});
-  const publishKeys=['dartTournament',TV_SETTINGS_KEY,...additionalKeys];await T20Cloud.syncAll({force:true,keys:publishKeys});
+  const publishKeys=['dartTournament',TV_SETTINGS_KEY,...additionalKeys];
+  for(const key of publishKeys)T20Cloud.pendingKeys.add(key);
+  T20Cloud.pendingSync=true;nativeSetItem('triple20_pending_sync','1');nativeSetItem('triple20_pending_keys',JSON.stringify([...T20Cloud.pendingKeys]));
+  if(T20Cloud.client&&navigator.onLine)await T20Cloud.syncAll({keys:publishKeys});
+  else setSyncStatus('Offline – sicher auf diesem Gerät gespeichert','offline');
   const published=publishKeys.every(key=>!T20Cloud.pendingKeys.has(key));
   if(!published&&notifyOnError)alert('Das Turnier wurde auf diesem PC gestartet, konnte aber nicht in die Cloud veröffentlicht werden. Bitte prüfe die Internetverbindung und den Statusbalken.');
   return published;
@@ -242,7 +245,7 @@ function applyTriple20Data(data){
   else if(visibleSection==='tournamentSection'||visibleSection==='setupSection')showTournament();
 }
 function applyLiveTournamentData(value){
-  if(!value)return;T20_SUPPRESS_SYNC=true;try{localStorage.setItem('dartTournament',JSON.stringify(value))}finally{T20_SUPPRESS_SYNC=false}
+  if(!value||T20Cloud.pendingKeys.has('dartTournament'))return;T20_SUPPRESS_SYNC=true;try{localStorage.setItem('dartTournament',JSON.stringify(value))}finally{T20_SUPPRESS_SYNC=false}
   Object.keys(state).forEach(key=>delete state[key]);Object.assign(state,structuredClone(value));applyStoredTvSettings();ensureTournamentDayState();loadActiveCompetition();if(!$('#tvSection')?.classList.contains('hidden')){renderTvView();renderTvDisplayControls()}if(!$('#statsStationSection')?.classList.contains('hidden'))renderStatsStation(true);
 }
 function applyLiveTvSettings(value){if(!value)return;T20_SUPPRESS_SYNC=true;try{nativeSetItem(TV_SETTINGS_KEY,JSON.stringify(value))}finally{T20_SUPPRESS_SYNC=false}applyStoredTvSettings();renderTvDisplayControls();if(!$('#tvSection')?.classList.contains('hidden'))renderTvView()}
@@ -801,7 +804,8 @@ window.T20Cloud={
     finally{this.loginBusy=false;if(!failed)renderCloudPanel();if(!this.isAdmin&&$('#syncStatusText')?.textContent==='Wird angemeldet …')setSyncStatus('Nur Ansicht','view-only')}
   },
   async signOut(){
-    if(this.isAdmin&&this.client){clearTimeout(this.syncTimer);await this.syncAll({force:true});if(this.pendingSync){alert('Abmeldung abgebrochen: Die letzten Änderungen konnten noch nicht in der Cloud gespeichert werden. Bitte prüfe die Internetverbindung und versuche es erneut.');return}}
+    if(this.pendingKeys.has('dartTournament')&&!this.isAdmin){alert('Abmeldung abgebrochen: Ein lokales Ergebnis wartet noch auf Übertragung.');return}
+    if(this.isAdmin&&this.client){clearTimeout(this.syncTimer);await this.syncAll();if(this.pendingSync){alert('Abmeldung abgebrochen: Die letzten Änderungen konnten noch nicht in der Cloud gespeichert werden. Bitte prüfe die Internetverbindung und versuche es erneut.');return}}
     try{await this.stopPresence();if(this.client)await this.client.auth.signOut()}catch(e){console.warn('Abmeldung fehlgeschlagen',e)}
     localStorage.removeItem('triple20_admin_uid');
     this.session=null;this.user=null;this.isAdmin=false;this.role='guest';this.memberRoles={};this.profile=null;this.avatarSignedUrl='';this.authMessage='';this.authError='';
@@ -811,7 +815,7 @@ window.T20Cloud={
   async fetchCloud(){const client=requireSupabaseClient();const {data,error}=await client.from('triple20_data').select('data_key,data,updated_at').in('data_key',CLOUD_DATA_KEYS);if(error)throw error;this.online=true;return data||[]},
   async loadLiveTournament(){
     if(this.loadBusy||!this.client||document.visibilityState==='hidden')return false;this.loadBusy=true;
-    try{const {data,error}=await this.client.from('triple20_data').select('data_key,data,updated_at').in('data_key',['dartTournament',TV_SETTINGS_KEY]);if(error)throw error;this.online=true;let changed=false;const tournament=(data||[]).find(row=>row.data_key==='dartTournament'),tv=(data||[]).find(row=>row.data_key===TV_SETTINGS_KEY);if(tournament&&tournament.updated_at!==this.liveTournamentUpdatedAt){this.liveTournamentUpdatedAt=tournament.updated_at||'';this.cloudUpdated.dartTournament=tournament.updated_at||this.cloudUpdated.dartTournament;applyLiveTournamentData(tournament.data);changed=true}if(tv&&tv.updated_at!==this.tvSettingsUpdatedAt){this.tvSettingsUpdatedAt=tv.updated_at||'';this.cloudUpdated[TV_SETTINGS_KEY]=tv.updated_at||this.cloudUpdated[TV_SETTINGS_KEY];applyLiveTvSettings(tv.data);changed=true}if(changed){this.lastSyncAt=new Date().toISOString();nativeSetItem('triple20_last_sync',this.lastSyncAt)}return changed}catch(error){console.warn('Schlanker TV-Abgleich fehlgeschlagen',error);this.online=false;return false}finally{this.loadBusy=false}
+    try{const {data,error}=await this.client.from('triple20_data').select('data_key,data,updated_at').in('data_key',['dartTournament',TV_SETTINGS_KEY]);if(error)throw error;this.online=true;let changed=false;const tournament=(data||[]).find(row=>row.data_key==='dartTournament'),tv=(data||[]).find(row=>row.data_key===TV_SETTINGS_KEY);if(tournament&&!this.pendingKeys.has('dartTournament')&&tournament.updated_at!==this.liveTournamentUpdatedAt){this.liveTournamentUpdatedAt=tournament.updated_at||'';this.cloudUpdated.dartTournament=tournament.updated_at||this.cloudUpdated.dartTournament;applyLiveTournamentData(tournament.data);changed=true}if(tv&&tv.updated_at!==this.tvSettingsUpdatedAt){this.tvSettingsUpdatedAt=tv.updated_at||'';this.cloudUpdated[TV_SETTINGS_KEY]=tv.updated_at||this.cloudUpdated[TV_SETTINGS_KEY];applyLiveTvSettings(tv.data);changed=true}if(changed){this.lastSyncAt=new Date().toISOString();nativeSetItem('triple20_last_sync',this.lastSyncAt)}return changed}catch(error){console.warn('Schlanker TV-Abgleich fehlgeschlagen',error);this.online=false;return false}finally{this.loadBusy=false}
   },
   async loadStationSuggestions(){
     if(!this.isAdmin||this.stationSuggestionBusy||!this.client||document.visibilityState==='hidden'||!$('#tvSection')?.classList.contains('hidden'))return 0;this.stationSuggestionBusy=true;
@@ -822,7 +826,16 @@ window.T20Cloud={
     if(this.loadBusy)return;
     this.loadBusy=true;
     try{
+      if(!this.isAdmin&&this.pendingKeys.has('dartTournament')){
+        const uid=this.user?.id;
+        if(uid&&navigator.onLine&&this.client&&!this.authBusy){
+          const role=await this.loadOwnRole(uid);
+          if(this.user?.id===uid&&['admin','tournament_manager'].includes(role)){this.role=role;this.isAdmin=true;renderReadonlyMode();renderCloudPanel()}
+        }
+        if(!this.isAdmin){setSyncStatus('Lokales Ergebnis wartet auf bestätigte Turnierberechtigung','offline');return}
+      }
       const previousCloudUpdated={...this.cloudUpdated},rows=await this.fetchCloud(),remoteChanged=new Set(rows.filter(row=>previousCloudUpdated[row.data_key]&&row.updated_at&&row.updated_at!==previousCloudUpdated[row.data_key]).map(row=>row.data_key)),cloud=this.rowsToObject(rows),hasCloud=rows.length&&Object.values(cloud).some(v=>v!==null&&v!==undefined);
+      if(!this.isAdmin&&this.pendingKeys.has('dartTournament')){this.cloudUpdated=previousCloudUpdated;setSyncStatus('Lokales Ergebnis wartet auf bestätigte Turnierberechtigung','offline');return}
       this.loadedCloudData=cloud;this.lastSyncAt=new Date().toISOString();localStorage.setItem('triple20_last_sync',this.lastSyncAt);
       if(this.user&&!this.isAdmin){const selectedCompetition=state.activeCompetition||'men';this.liveTournamentState=structuredClone(cloud.dartTournament||{players:[],playerProfileIds:{},started:false,matches:[],settings:{}});if(this.liveTournamentState.competitions?.[selectedCompetition])this.liveTournamentState.activeCompetition=selectedCompetition;applyTriple20Data({...cloud,dartTournament:this.liveTournamentState});setSyncStatus('Angemeldet – Mitglied','view-only');return}
       if(this.isAdmin&&this.pendingSync){
@@ -878,19 +891,41 @@ window.T20Cloud={
         try{nativeSetItem(SEASON_KEY,JSON.stringify(merged));Object.keys(seasonStore).forEach(key=>delete seasonStore[key]);Object.assign(seasonStore,structuredClone(merged))}finally{T20_SUPPRESS_SYNC=false}
       }
       if(!force){
-        const changed=rows.some(r=>![CLUB_DUELS_KEY,SEASON_KEY,TV_SETTINGS_KEY].includes(r.data_key)&&targetKeys.includes(r.data_key)&&this.cloudUpdated[r.data_key]&&r.updated_at&&r.updated_at!==this.cloudUpdated[r.data_key]&&comparableCloudValue(r.data_key,r.data)!==comparableCloudValue(r.data_key,localValueForKey(r.data_key)));
-        if(changed){
+        const conflicts=rows.filter(r=>![CLUB_DUELS_KEY,SEASON_KEY,TV_SETTINGS_KEY].includes(r.data_key)&&targetKeys.includes(r.data_key)&&r.updated_at&&r.updated_at!==this.cloudUpdated[r.data_key]&&comparableCloudValue(r.data_key,r.data)!==comparableCloudValue(r.data_key,localValueForKey(r.data_key)));
+        if(conflicts.length){
           setSyncStatus('Konflikt erkannt','conflict');
           const choice=prompt('Die Online-Daten wurden zwischenzeitlich auf einem anderen Gerät geändert.\n\n1 = Online-Version laden\n2 = lokale Version als JSON sichern\n3 = lokale Version trotzdem überschreiben','1');
-          if(choice==='1'){await this.loadCloudConfirmed();return}
+          if(choice==='1'){
+            if(!confirm('Den Online-Stand für die betroffenen Daten übernehmen?'))return;
+            nativeSetItem('triple20_conflict_upload_backup',JSON.stringify({createdAt:new Date().toISOString(),app:'Triple20',data:collectTriple20Data()}));
+            const fresh=Object.fromEntries(conflicts.map(row=>[row.data_key,row.data]));
+            applyTriple20Data(fresh);this.loadedCloudData={...(this.loadedCloudData||{}),...fresh};
+            conflicts.forEach(row=>{this.cloudUpdated[row.data_key]=row.updated_at;this.pendingKeys.delete(row.data_key)});
+            this.pendingSync=this.pendingKeys.size>0;
+            if(this.pendingSync){nativeSetItem('triple20_pending_keys',JSON.stringify([...this.pendingKeys]));this.syncTimer=setTimeout(()=>this.syncAll(),700)}
+            else{nativeRemoveItem('triple20_pending_sync');nativeRemoveItem('triple20_pending_keys')}
+            setSyncStatus('Online-Version übernommen','online');return;
+          }
           if(choice==='2'){backupTriple20Data('triple20_konflikt_lokal');return}
           if(choice!=='3'||!confirm('Lokale Version wirklich trotzdem in der Cloud überschreiben?'))return;
-          backupTriple20Data('triple20_konflikt_lokal');
+          nativeSetItem('triple20_conflict_upload_backup',JSON.stringify({createdAt:new Date().toISOString(),app:'Triple20',data:collectTriple20Data()}));
         }
       }
       const updatedAt=new Date().toISOString(),payload=targetKeys.map(k=>({data_key:k,data:localValueForKey(k),updated_at:updatedAt}));
       const client=requireSupabaseClient();
-      const {data,error}=await client.from('triple20_data').upsert(payload,{onConflict:'data_key'}).select('data_key,updated_at');
+      const guarded=!force?payload.find(item=>item.data_key==='dartTournament'):null;
+      if(guarded){
+        const previous=rows.find(row=>row.data_key==='dartTournament');
+        const result=previous
+          ? await client.from('triple20_data').update({data:guarded.data,updated_at:guarded.updated_at}).eq('data_key',guarded.data_key).eq('updated_at',previous.updated_at).select('data_key,updated_at')
+          : await client.from('triple20_data').insert(guarded).select('data_key,updated_at');
+        if(result.error&&result.error.code!=='23505')throw result.error;
+        if(result.error||!result.data?.length){setSyncStatus('Konflikt offen – Turnier nicht überschrieben','conflict');return}
+        this.cloudUpdated.dartTournament=result.data[0].updated_at;
+        this.pendingKeys.delete('dartTournament');nativeSetItem('triple20_pending_keys',JSON.stringify([...this.pendingKeys]));
+      }
+      const remaining=payload.filter(item=>item!==guarded);
+      const {data,error}=remaining.length?await client.from('triple20_data').upsert(remaining,{onConflict:'data_key'}).select('data_key,updated_at'):{data:[],error:null};
       if(error)throw error;(data||[]).forEach(r=>this.cloudUpdated[r.data_key]=r.updated_at);
       targetKeys.forEach(key=>this.pendingKeys.delete(key));this.pendingSync=this.pendingKeys.size>0;if(this.pendingSync){nativeSetItem('triple20_pending_sync','1');nativeSetItem('triple20_pending_keys',JSON.stringify([...this.pendingKeys]));clearTimeout(this.syncTimer);this.syncTimer=setTimeout(()=>this.syncAll(),700)}else{nativeRemoveItem('triple20_pending_sync');nativeRemoveItem('triple20_pending_keys')}this.lastSyncAt=new Date().toISOString();nativeSetItem('triple20_last_sync',this.lastSyncAt);setSyncStatus(this.pendingSync?'Weitere Änderungen werden gespeichert …':'Online gespeichert',this.pendingSync?'saving':'saved');renderCloudPanel();
       }catch(e){console.warn('Cloud speichern fehlgeschlagen',e);targetKeys.forEach(key=>this.pendingKeys.add(key));this.pendingSync=true;nativeSetItem('triple20_pending_sync','1');nativeSetItem('triple20_pending_keys',JSON.stringify([...this.pendingKeys]));setSyncStatus('Offline – lokale Kopie','offline')}
