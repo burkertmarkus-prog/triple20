@@ -2,46 +2,52 @@
   'use strict';
   const rounds = [[3,1,2],[3,2,3],[4,3,4],[4,4,5],[5,5,7],[6,6,8],[7,7,9]];
   const labels = ['1. Runde','2. Runde','3. Runde','Achtelfinale','Viertelfinale','Halbfinale','Finale'];
-  // Verified against the JustDarts sitemap for the 2026/27 WM field.
-  const playerProfiles = new Set(`
-    adam-gawlas adam-sevada alan-soutar alexander-merkx andras-borbely andrew-gilding anton-ostlund
-    archie-self beau-greaves ben-robb bradley-brooks brayden-hall brendan-dolan brody-klinge
-    callan-rydz cameron-crabtree cameron-menzies carl-wilson charlie-manby chris-dobey christian-kist
-    christian-perez connor-scutt cor-dekker cristo-reyes damon-heta daniel-klose daniel-larsson
-    danny-noppert darius-labanauskas darryl-pilgrim daryl-gurney dave-chisnall david-cameron david-fidler
-    david-munyua dawid-herberg derek-coulson dirk-van-duijvenbode fallon-sherrock fred-krueger gabriel-clemens
-    gary-anderson gary-mawson gemma-hayter gerwyn-price gian-van-veen greg-ritchie haruki-muramatsu
-    henry-coates ian-white jack-drayton jamai-van-den-herik james-hurrell james-wade jeffrey-de-graaf
-    jeffrey-de-zwaan jermaine-wattimena jesus-salate jim-long jimmy-van-schie joe-cullen joe-hunt
-    jonny-clayton jose-marques josh-rock jurjen-van-der-velde justin-hood kam-weng-cheng karel-sedlacek
-    kaya-baysal keane-barry kevin-doets kim-huybrechts krzysztof-ratajski leon-weber lihao-wen
-    lisa-ashton lok-yin-lee lukas-wenig luke-humphries luke-littler luke-woodhouse madars-razma
-    maik-kuivenhoven mal-cuming man-lok-leung mario-vandenbogaerde martin-schindler max-hopp mensur-suljovic
-    michael-smith michael-van-gerwen mickey-mansell mike-de-decker motomu-sakai nathan-aspinall niels-zonneveld
-    niko-springer nitin-kumar owen-bates paolo-nebrida paul-krohne peter-wright raymond-smith
-    raymond-van-barneveld ricardo-pietreczko richard-veenstra ricky-evans ritchie-edhouse rob-cross robert-owen
-    ross-smith rudie-van-staden rusty-jake-rodriguez ryan-joyce ryan-searle ryuta-arihara scott-williams
-    sebastian-bialecki stef-kosters stephen-bunting tom-bissell tom-sykes tommy-morris vicky-pruim
-    wessel-nijman william-oconnor
-  `.trim().split(/\s+/));
-  const profileAliases = new Map([['rob-owen','robert-owen'],['cam-crabtree','cameron-crabtree']]);
-  function playerProfileUrl(name){
-    const key=String(name).toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/['’]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
-    const slug=profileAliases.get(key)||key;
-    return playerProfiles.has(slug)?'https://justdarts.net/players/'+slug:'';
-  }
+  const flashscoreRoot='https://www.flashscore.at';
+  const flashscoreSchedule='/dart/welt/pdc-weltmeisterschaft/begegnungen/';
+  const flashscoreMatches=new Map([
+    ["cullen-joe|morris-tommy","/spiel/dart/cullen-joe-A5nTHxhe/morris-tommy-27R9WVYE/"],
+    ["greg-ritchie|hopp-max","/spiel/dart/hopp-max-O0XAR4zC/ritchie-greg-rJsIBNj6/"],
+    ["christian-kist|littler-luke","/spiel/dart/kist-christian-S0zvtm0H/littler-luke-0URN6Xks/"],
+    ["david-fidler|de-graaf-jeffrey","/spiel/dart/de-graaf-jeffrey-QihQLWNE/fidler-david-GAeycedM/"],
+    ["de-jeffrey-zwaan|scott-williams","/spiel/dart/de-zwaan-jeffrey-OhBeEpuL/williams-scott-rDYjKpwB/"],
+    ["cameron-menzies|drayton-jack","/spiel/dart/drayton-jack-tYl99Qkg/menzies-cameron-2NUpDqVt/"],
+    ["baysal-kaya|callan-rydz","/spiel/dart/baysal-kaya-EFUxFZYo/rydz-callan-IP3PWXME/"],
+    ["den-herik-jamai-van|nijman-wessel","/spiel/dart/nijman-wessel-xCX137Ee/van-den-herik-jamai-S4Ze9nnE/"],
+    ["adam-sevada|kuivenhoven-maik","/spiel/dart/kuivenhoven-maik-OOFQaEkA/sevada-adam-KdLKkDsQ/"],
+    ["gary-mawson|niels-zonneveld","/spiel/dart/mawson-gary-vDIJoo0e/zonneveld-niels-MeTrr5Fk/"],
+    ["beau-greaves|james-wade","/spiel/dart/greaves-beau-SrVLyn8o/wade-james-MRrXjBAB/"],
+    ["clemens-gabriel|cuming-mal","/spiel/dart/clemens-gabriel-fNei7lJH/cuming-mal-YL8UgB9l/"],
+    ["cheng-kam-weng|ian-white","/spiel/dart/weng-cheng-kam-nV3K0wcc/white-ian-dfSLOM9A/"],
+    ["carl-wilson|connor-scutt","/spiel/dart/scuut-connor-Gn5sph7C/wilson-carl-ObgfKh5o/"],
+    ["andrew-gilding|lee-lok-yin","/spiel/dart/gilding-andrew-x2eT5hRq/lee-lok-yin-4rlFT0nU/"],
+    ["chris-dobey|cor-dekker","/spiel/dart/dekker-cor-EkbuWlzG/dobey-chris-dWj1FjDn/"],
+    ["madars-razma|nebrida-paolo","/spiel/dart/nebrida-paolo-A39ZkQkl/razma-madars-lOQ21egl/"],
+    ["lukas-wenig|pruim-vicky","/spiel/dart/pruim-vicky-tl338PVg/wenig-lukas-dWKiF6Pi/"],
+    ["fred-krueger|gian-van-veen","/spiel/dart/krueger-frederick-Y9pT7rkm/van-veen-gian-jgT1AT29/"],
+    ["anderson-gary|der-jurjen-van-velde","/spiel/dart/anderson-gary-MyKZZS6r/van-der-velde-jurjen-xjFXmhJc/"],
+    ["coulson-derek|cross-rob","/spiel/dart/coulson-derek-0jT6CIXb/cross-rob-zs8lbtNH/"],
+    ["jake-rodriguez-rusty|ross-smith","/spiel/dart/rodriguez-rusty-jake-thd6jtD0/smith-ross-l8mIsYNm/"],
+    ["brody-klinge|michael-smith","/spiel/dart/klinge-brody-UoZMGUEF/smith-michael-fuylyQpD/"],
+    ["daniel-larsson|hood-justin","/spiel/dart/hood-justin-MRZVHFYR/larsson-daniel-40zsPsC5/"],
+    ["andras-borbely|daryl-gurney","/spiel/dart/borbely-andras-8xlqYkE3/gurney-daryl-UBbHHv2p/"],
+    ["ryan-searle|sykes-tom","/spiel/dart/searle-ryan-UFF3Eh5C/sykes-tom-jeWTGvxT/"],
+    ["charlie-manby|hurrell-james","/spiel/dart/hurrell-james-MyZIvXlC/manby-charlie-bPLltm0n/"],
+    ["clayton-jonny|hunt-joe","/spiel/dart/clayton-jonny-tx0y2xRD/hunt-joe-bX9hv4f5/"],
+  ]);
+  const flashscoreNameKey=name=>String(name).toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').split(/[^a-z0-9]+/).filter(Boolean).sort().join('-');
   const add = (parent, tag, value) => {
     const el = document.createElement(tag); if (value != null) el.textContent = value; parent.append(el); return el;
   };
   const input = (parent, label, type, value='') => {
     const box = add(parent,'label',label), el = add(box,'input'); el.type=type; el.value=value; el.required=true; return el;
   };
-  function addPlayer(parent,name){
-    const url=playerProfileUrl(name);
-    if(!url){add(parent,'span',name);return;}
-    const link=add(parent,'a',name);link.className='t20-tip-player';link.href=url;link.target='_blank';link.rel='noopener noreferrer';
-    link.title='Spielerprofil auf JustDarts öffnen (neuer Tab)';
-    link.setAttribute('aria-label',name+' – '+link.title);
+  function addMatchInfo(parent,match){
+    const key=[flashscoreNameKey(match.player_a),flashscoreNameKey(match.player_b)].sort().join('|');
+    const path=match.round_no===1?flashscoreMatches.get(key):null;
+    const label=path?'Matchinfos':'WM-Spielplan';
+    const link=add(parent,'a',label);link.className='t20-tip-player';link.href=flashscoreRoot+(path||flashscoreSchedule);
+    link.target='_blank';link.rel='noopener noreferrer';
+    link.setAttribute('aria-label',label+' auf Flashscore (neuer Tab)');
     add(link,'span','↗').setAttribute('aria-hidden','true');
   }
   function matchFormat(match){
@@ -208,7 +214,8 @@
         const row=add(list,'div');row.className='t20-tip-row';
         const tip=ownTips.get(m.id),current=tip?`${tip.sets_a}:${tip.sets_b}`:'';
         const pairing=add(row,'div'), names=add(pairing,'strong');pairing.className='t20-tip-pairing';
-        addPlayer(names,m.player_a);add(names,'span',' – ');addPlayer(names,m.player_b);
+        names.textContent=`${m.player_a} – ${m.player_b}`;
+        if(event.id==='pdc-wm-2027'){add(pairing,'br');addMatchInfo(pairing,m);}
         add(pairing,'small',matchFormat(m)).className=oneFormat?'t20-tip-match-format t20-tip-desktop':'t20-tip-match-format';
         if(!closed(m)){
           const field=select(row,'Satztipp',[['','– : –'],...possibilities(m.target)],drafts.get(m.id)||current);
