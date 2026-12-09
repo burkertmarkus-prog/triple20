@@ -76,7 +76,34 @@
   let canLeave=()=>true;
   action(header,'Schließen',()=>{if(canLeave())dialog.close();});
   dialog.addEventListener('cancel',e=>{if(!canLeave())e.preventDefault();});
-  add(dialog,'p','Tippe das genaue Satzergebnis und speichere deine Tipps vor Beginn der jeweiligen Session.');
+  const guide=add(dialog,'section');guide.className='t20-tip-quickstart';
+  guide.setAttribute('aria-labelledby','t20-tip-quickstart-title');
+  add(guide,'h3','So startest du').id='t20-tip-quickstart-title';
+  const steps=add(guide,'ol');
+  function guideStep(title,text){
+    const item=add(steps,'li');add(item,'strong',title+' ');return add(item,'span',text);
+  }
+  const bonusStep=guideStep('Bonustipps speichern.','Wähle vier verschiedene Halbfinalisten und einen davon als Weltmeister.');
+  const gameStep=guideStep('Spiele tippen.','Wähle das genaue Satzergebnis (z. B. 3:1) und speichere deine Tipps.');
+  guideStep('Weitere Sessions tippen.','Du musst nicht alles auf einmal tippen. Jede Session hat ihren eigenen Tippschluss.');
+  const guideDeadline=add(guide,'p');guideDeadline.className='t20-tip-quickstart-deadline';
+  function updateGuide(event,matches=[]){
+    const now=Date.now(),first=matches[0]?.closes_at;
+    const next=matches.find(m=>m.score_a===null&&Date.parse(m.closes_at)>now)?.closes_at;
+    const bonusOpen=!event||Date.parse(event.bonus_closes_at)>now;
+    bonusStep.textContent=bonusOpen?'Wähle vier verschiedene Halbfinalisten und einen davon als Weltmeister.':'Die Abgabe der Bonustipps ist geschlossen.';
+    const openingFour=next&&next===first&&event?.id==='pdc-wm-2027'&&matches.filter(m=>m.closes_at===first).length===4;
+    gameStep.previousElementSibling.textContent=openingFour?'Die ersten vier Spiele tippen. ':'Spiele tippen. ';
+    const sameDeadline=bonusOpen&&next&&Date.parse(next)===Date.parse(event?.bonus_closes_at);
+    const deadlines=[];
+    if(sameDeadline)deadlines.push('Bonus & erste Session: '+stamp(next)+' Uhr MEZ');
+    else {
+      if(event&&bonusOpen)deadlines.push('Bonustipps bis '+stamp(event.bonus_closes_at)+' Uhr MEZ');
+      if(next)deadlines.push('Nächster Tippschluss: '+stamp(next)+' Uhr MEZ');
+    }
+    guideDeadline.textContent=deadlines.join(' · ');guideDeadline.hidden=!deadlines.length;
+  }
+  updateGuide();
   const rules=add(dialog,'details');rules.className='t20-tip-bonus';
   add(rules,'summary','Tippregeln & Punkte');
   const ruleList=add(rules,'ul');
@@ -98,6 +125,7 @@
   const lastSession=new Map();
   async function render(){
     const version=++generation;content.replaceChildren();
+    updateGuide();
     const cloud=window.T20Cloud, uid=cloud?.user?.id, client=cloud?.client;
     if(!uid||!client||!navigator.onLine){add(content,'p','Zum Tippen bitte online mit deinem Triple20-Konto anmelden.');return;}
     const events=await run(client.from('t20_tip_events').select('*').order('bonus_closes_at',{ascending:false}));
@@ -133,6 +161,7 @@
       for(const row of ranking){const tr=add(body,'tr');if(row.is_me)tr.className='t20-tip-me';for(const k of fields)add(tr,'td',row[k]);}
     }
     function draw(){
+      updateGuide(event,matches);
       panel.replaceChildren();
       Object.entries(buttons).forEach(([key,b])=>b.setAttribute('aria-pressed',String(key===active)));
       bonusPanel.hidden=active!=='games';
