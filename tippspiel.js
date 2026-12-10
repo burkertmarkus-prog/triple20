@@ -93,6 +93,8 @@
   const gameStep=guideStep('Spiele tippen.','Wähle das genaue Satzergebnis (z. B. 3:1) und speichere deine Tipps.');
   guideStep('Weitere Sessions tippen.','Du musst nicht alles auf einmal tippen. Jede Session hat ihren eigenen Tippschluss.');
   const guideDeadline=add(guide,'p');guideDeadline.className='t20-tip-quickstart-deadline';
+  const bonusShortcut=add(guide,'button');bonusShortcut.type='button';bonusShortcut.className='primary t20-tip-bonus-shortcut';bonusShortcut.hidden=true;
+  bonusShortcut.setAttribute('aria-controls','t20-tip-bonus-panel');
   function updateGuide(event,matches=[]){
     const now=Date.now(),first=matches[0]?.closes_at;
     const next=matches.find(m=>m.score_a===null&&Date.parse(m.closes_at)>now)?.closes_at;
@@ -131,6 +133,7 @@
   const lastSession=new Map();
   async function render(){
     const version=++generation;content.replaceChildren();
+    bonusShortcut.hidden=true;bonusShortcut.onclick=null;
     updateGuide();
     const cloud=window.T20Cloud, uid=cloud?.user?.id, client=cloud?.client;
     if(!uid||!client||!navigator.onLine){add(content,'p','Zum Tippen bitte online mit deinem Triple20-Konto anmelden.');return;}
@@ -150,6 +153,7 @@
     const manager=['admin','tournament_manager'].includes(cloud.role);
     const tabs=add(content,'nav');tabs.className='t20-tip-tabs';tabs.setAttribute('aria-label','Tippspiel-Bereiche');
     const bonusPanel=add(content,'details'),panel=add(content,'div');bonusPanel.className='t20-tip-bonus';
+    bonusPanel.id='t20-tip-bonus-panel';
     add(bonusPanel,'summary',bonus?'Bonustipps gespeichert ✓':'Bonustipps · bis '+stamp(event.bonus_closes_at));
     const ownTips=new Map(mine.map(tip=>[tip.match_id,tip]));
     const drafts=new Map();
@@ -167,7 +171,7 @@
       for(const row of ranking){const tr=add(body,'tr');if(row.is_me)tr.className='t20-tip-me';for(const k of fields)add(tr,'td',row[k]);}
     }
     function draw(){
-      updateGuide(event,matches);
+      updateGuide(event,matches);updateBonusShortcut();
       panel.replaceChildren();
       Object.entries(buttons).forEach(([key,b])=>b.setAttribute('aria-pressed',String(key===active)));
       bonusPanel.hidden=active!=='games';
@@ -253,11 +257,30 @@
       buttons[key]=action(tabs,label,()=>{active=key;draw();});
     }
     const players=[...new Set(matches.filter(m=>m.round_no===1).flatMap(m=>[m.player_a,m.player_b]))].sort((a,b)=>a.localeCompare(b,'de'));
+    let bonusSaved=!!bonus;
+    function updateBonusShortcut(){
+      const open=Date.now()<Date.parse(event.bonus_closes_at);
+      bonusShortcut.hidden=!(open&&players.length>=4)&&!bonusSaved;
+      bonusShortcut.textContent=open&&players.length>=4?(bonusSaved?'Bonustipps ändern ✓':'Bonustipps abgeben'):'Meine Bonustipps ansehen';
+      bonusShortcut.setAttribute('aria-expanded',String(!bonusPanel.hidden&&bonusPanel.open&&active==='games'));
+    }
+    bonusPanel.addEventListener('toggle',updateBonusShortcut);
+    bonusShortcut.onclick=()=>{
+      active='games';draw();bonusPanel.open=true;updateBonusShortcut();
+      bonusPanel.querySelector('summary').focus({preventScroll:true});
+      bonusPanel.scrollIntoView({block:'start'});
+    };
     add(bonusPanel,'p','2 Punkte je richtigem Halbfinalisten, 5 für den Weltmeister. Schluss: '+stamp(event.bonus_closes_at));
-    if(bonus)add(bonusPanel,'p',`Dein Tipp: ${bonus.semifinalists.join(', ')} · Weltmeister: ${bonus.champion}`);
+    const savedBonusText=add(bonusPanel,'p');savedBonusText.hidden=!bonus;
+    function showSavedBonus(value){savedBonusText.textContent=`Dein Tipp: ${value.semifinalists.join(', ')} · Weltmeister: ${value.champion}`;savedBonusText.hidden=false;}
+    if(bonus)showSavedBonus(bonus);
     if(players.length>=4&&Date.now()<Date.parse(event.bonus_closes_at)){
       let semifinalists,champion;
-      const f=form(bonusPanel,'Bonus speichern',()=>run(client.from('t20_tip_bonus').upsert({event_id:event.id,user_id:uid,semifinalists:semifinalists.map(x=>x.value),champion:champion.value})),async()=>{bonusPanel.querySelector('summary').textContent='Bonustipps gespeichert ✓';bonusPanel.open=false;},status);
+      let submittedBonus;
+      const f=form(bonusPanel,'Bonus speichern',()=>{
+        submittedBonus={event_id:event.id,user_id:uid,semifinalists:semifinalists.map(x=>x.value),champion:champion.value};
+        return run(client.from('t20_tip_bonus').upsert(submittedBonus));
+      },async()=>{bonusSaved=true;showSavedBonus(submittedBonus);bonusPanel.querySelector('summary').textContent='Bonustipps gespeichert ✓';bonusPanel.open=false;updateBonusShortcut();},status);
       prepare(f,slot=>{const options=[['','Bitte wählen'],...players.map(x=>[x,x])];
         semifinalists=Array.from({length:4},(_,i)=>select(slot,`Halbfinalist ${i+1}`,options,bonus?.semifinalists[i]));
         champion=select(slot,'Weltmeister',options,bonus?.champion);
