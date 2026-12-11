@@ -271,6 +271,8 @@
               </div>
               <label>Inhalt<select id="homeInfoMode"><option value="auto">Kommende Turniere automatisch</option><option value="custom">Eigene Hinweise anzeigen</option></select></label>
               <label>Eigene Hinweise<textarea id="homeInfoItems" rows="5" maxlength="600" placeholder="Dienstag | ab 18:00 Uhr&#10;Freitag | Vereinsabend&#10;Dartlokal Buchau | Gäste willkommen"></textarea><small>Eine Zeile pro Eintrag. Titel und Zusatz mit | trennen.</small></label>
+              <button id="saveHomeInfoBtn" class="primary" type="button">Hinweise online speichern</button>
+              <p id="homeInfoSaveStatus" role="status"></p>
             </article>
             <article id="clubInfoEditor" class="home-editor-card club-info-editor">
               <h4>Öffentliche Vereinsseite</h4>
@@ -395,9 +397,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261211-155"></script>
-  <script src="pwa.js?v=20261211-155"></script>
-  <script src="tippspiel.js?v=20261211-155"></script>
+  <script src="app.js?v=20261211-156"></script>
+  <script src="pwa.js?v=20261211-156"></script>
+  <script src="tippspiel.js?v=20261211-156"></script>
   <style>
     body.tv-auto-duel #tvSection {display:none!important}
     .public-feature-story .public-news-admin-actions{position:absolute;z-index:3;top:18px;right:18px;display:flex;align-items:center;gap:6px}

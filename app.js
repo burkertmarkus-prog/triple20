@@ -2778,6 +2778,36 @@ async function prepareHomeNewsImage(file){
   const encode=quality=>new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));let blob=await encode(.84);if(blob?.size>900*1024)blob=await encode(.7);if(!blob||blob.size>1024*1024)throw new Error('Das Bild konnte nicht auf unter 1 MB verkleinert werden.');return blob
 }
 function homeInfoItemsFromText(value=''){return String(value).split('\n').map(line=>line.trim()).filter(Boolean).slice(0,4).map(line=>{const [title,...detail]=line.split('|');return{title:title.trim().slice(0,80),detail:detail.join('|').trim().slice(0,120)}}).filter(item=>item.title)}
+async function writeHomeInfoOnline(client,info){
+  const {data:row,error}=await client.from('triple20_data').select('data,updated_at').eq('data_key',SETTINGS_KEY).single();
+  if(error||!row?.data||!row.updated_at)throw new Error('Die aktuellen Online-Einstellungen konnten nicht gelesen werden.');
+  const data={...row.data,home:{...row.data.home,info:{...row.data.home?.info,...info}}};
+  const result=await client.from('triple20_data').update({data,updated_at:new Date().toISOString()}).eq('data_key',SETTINGS_KEY).eq('updated_at',row.updated_at).select('data').maybeSingle();
+  if(result.error)throw new Error('Supabase hat das Speichern nicht bestätigt: '+result.error.message);
+  const saved=result.data?.data?.home?.info;
+  if(!saved||saved.mode!==info.mode||saved.title!==info.title||saved.eyebrow!==info.eyebrow||saved.items?.length!==info.items.length||!info.items.every((item,i)=>item.title===saved.items[i]?.title&&item.detail===saved.items[i]?.detail)){
+    throw new Error('Nicht online bestätigt. Möglicherweise wurden die Einstellungen gleichzeitig geändert.');
+  }
+  return saved;
+}
+async function saveHomeInfoOnline(){
+  const button=$('#saveHomeInfoBtn'),status=$('#homeInfoSaveStatus');
+  if(!isFullAdmin()||!T20Cloud.client||!navigator.onLine){status.textContent='Zum Online-Speichern ist eine aktive Anmeldung als Vereinsadmin nötig.';return;}
+  const raw=$('#homeInfoItems').value;
+  if(raw.split('\n').filter(line=>line.trim()).length>4){status.textContent='Bitte höchstens vier Hinweise eintragen.';return;}
+  const info={eyebrow:$('#homeInfoEyebrow').value.trim()||'TERMINE',title:$('#homeInfoTitle').value.trim()||'Als Nächstes',mode:$('#homeInfoMode').value,items:homeInfoItemsFromText(raw)};
+  button.disabled=true;status.textContent='Hinweise werden online gespeichert …';
+  try{
+    if(T20Cloud.syncing)await T20Cloud.syncing;
+    if(T20Cloud.pendingKeys.has(SETTINGS_KEY))throw new Error('Es warten noch andere Einstellungen auf den Online-Abgleich.');
+    const saved=await writeHomeInfoOnline(T20Cloud.client,info);
+    appSettings=mergeSettings(appSettings,{home:{info:saved}});
+    nativeSetItem(SETTINGS_KEY,JSON.stringify(appSettings));
+    status.textContent='Hinweise online gespeichert ✓';
+  }catch(error){status.textContent=error.message+' Bitte diese Seite nicht neu laden, solange die Eingabe nicht bestätigt ist.';}
+  finally{button.disabled=false;}
+}
+$('#saveHomeInfoBtn')?.addEventListener('click',saveHomeInfoOnline);
 function homeInfoItemsText(items=[]){return (Array.isArray(items)?items:[]).map(item=>[item.title,item.detail].filter(Boolean).join(' | ')).join('\n')}
 function homeNewsProfileMembers(){const map=new Map();for(const member of[...(T20Cloud.publicMembers||[]),...(T20Cloud.adminProfiles||[])])if(member?.id&&(member.nickname||member.display_name))map.set(String(member.id),{id:String(member.id),name:(member.nickname||member.display_name).trim()});return[...map.values()].sort((a,b)=>a.name.localeCompare(b.name,'de'))}
 function homeNewsProfileOptions(selected=''){return`<option value="">Kein Profil</option>${homeNewsProfileMembers().map(member=>`<option value="${esc(member.id)}" ${member.id===String(selected||'')?'selected':''}>${esc(member.name)}</option>`).join('')}`}
