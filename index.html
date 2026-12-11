@@ -397,10 +397,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261211-156"></script>
-  <script src="pwa.js?v=20261211-156"></script>
-  <script src="tippspiel.js?v=20261211-156"></script>
+  <script src="app.js?v=20261211-157"></script>
+  <script src="pwa.js?v=20261211-157"></script>
+  <script src="tippspiel.js?v=20261211-157"></script>
   <style>
+    #pushScheduleDialog {width:min(640px,94vw);max-height:88dvh;overflow:auto;padding:1rem;background:Canvas;color:CanvasText;border:1px solid #8795a7;border-radius:12px}
+    #pushScheduleDialog::backdrop {background:#091728b5}
+    #pushScheduleDialog form {display:grid;gap:.45rem;margin-block:.6rem}
+    #pushScheduleDialog [data-plan-list] article {padding:.6rem 0;border-top:1px solid #8795a7}
+    #pushScheduleDialog [data-plan-list] article div {display:flex;flex-wrap:wrap;gap:.35rem}
+    #pushScheduleDialog [data-plan-list] article button {width:auto;padding:.35rem .65rem}
     body.tv-auto-duel #tvSection {display:none!important}
     .public-feature-story .public-news-admin-actions{position:absolute;z-index:3;top:18px;right:18px;display:flex;align-items:center;gap:6px}
     .public-feature-story .public-news-admin-actions .public-news-edit{position:static}

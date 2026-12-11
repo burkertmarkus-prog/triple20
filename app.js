@@ -386,7 +386,65 @@ async function setAutomaticPush(key,enabled){
   catch(error){PushNotifications.error=error.message}
   finally{PushNotifications.busy=false;renderCloudPanel()}
 }
-function renderAdminPush(){if(!isAdmin())return'';const p=PushNotifications,count=p.subscriberCount===null?'–':p.subscriberCount,on=appSettings.pushNotificationsEnabled!==false,form=isFullAdmin()?`<form id="adminPushForm" class="admin-push-form ${on?'':'is-disabled'}"><div class="admin-push-meta"><label>Titel<input id="pushTitle" maxlength="60" value="Triple20" required ${on?'':'disabled'}></label><label>Ziel in der App<select id="pushUrl" ${on?'':'disabled'}><option value="/">Startseite</option><option value="/?bereich=saison">Saisonwertung</option><option value="/?bereich=live">Live-Turnier</option><option value="/?bereich=konto">Konto</option></select></label></div><label class="admin-push-message">Nachricht<textarea id="pushBody" maxlength="180" placeholder="Was sollen die Mitglieder wissen?" required ${on?'':'disabled'}></textarea></label><div class="admin-push-footer"><small>Kurz und eindeutig formulieren · maximal 180 Zeichen</small><button class="primary" type="submit" ${p.busy||!on?'disabled':''}>${p.busy?'WIRD GESENDET …':'NACHRICHT SENDEN'}</button></div></form>`:'<p class="view-note">Als Turnierleitung kannst du den gesamten Pushversand für Testturniere pausieren. Einzelne Rundnachrichten bleiben dem Vereinsadministrator vorbehalten.</p>';return `<details id="adminPushDetails" class="admin-push admin-collapsible"><summary><span><b>Pushnachrichten</b><small>${on?'Eingeschaltet':'Vollständig ausgeschaltet'} · ${count} ${count===1?'Gerät':'Geräte'} erreichbar</small></span><i aria-hidden="true">⌄</i></summary><div class="admin-collapsible-body"><div class="push-master-control ${on?'is-on':'is-off'}"><div><b>Pushversand</b><small>${on?'Der Versand ist freigegeben.':'Beim Testen werden keine Nachrichten verschickt.'}</small></div><label class="push-switch"><input id="globalPushToggle" type="checkbox" ${on?'checked':''} ${p.busy?'disabled':''}><span aria-hidden="true"></span><em>${on?'EIN':'AUS'}</em></label></div>${renderAutomaticPush(on,p.busy)}${form}${p.error?`<p class="login-error">${esc(p.error)}</p>`:''}${p.message?`<p class="login-success">${esc(p.message)}</p>`:''}</div></details>`}
+function renderAdminPush(){if(!isAdmin())return'';const p=PushNotifications,count=p.subscriberCount===null?'–':p.subscriberCount,on=appSettings.pushNotificationsEnabled!==false,form=isFullAdmin()?`<form id="adminPushForm" class="admin-push-form ${on?'':'is-disabled'}"><div class="admin-push-meta"><label>Titel<input id="pushTitle" maxlength="60" value="Triple20" required ${on?'':'disabled'}></label><label>Ziel in der App<select id="pushUrl" ${on?'':'disabled'}><option value="/">Startseite</option><option value="/?bereich=saison">Saisonwertung</option><option value="/?bereich=live">Live-Turnier</option><option value="/?bereich=konto">Konto</option></select></label></div><label class="admin-push-message">Nachricht<textarea id="pushBody" maxlength="180" placeholder="Was sollen die Mitglieder wissen?" required ${on?'':'disabled'}></textarea></label><div class="admin-push-footer"><small>Kurz und eindeutig formulieren · maximal 180 Zeichen</small><button class="primary" type="submit" ${p.busy||!on?'disabled':''}>${p.busy?'WIRD GESENDET …':'NACHRICHT SENDEN'}</button></div></form>`:'<p class="view-note">Als Turnierleitung kannst du den gesamten Pushversand für Testturniere pausieren. Einzelne Rundnachrichten bleiben dem Vereinsadministrator vorbehalten.</p>';return `<details id="adminPushDetails" class="admin-push admin-collapsible"><summary><span><b>Pushnachrichten</b><small>${on?'Eingeschaltet':'Vollständig ausgeschaltet'} · ${count} ${count===1?'Gerät':'Geräte'} erreichbar</small></span><i aria-hidden="true">⌄</i></summary><div class="admin-collapsible-body"><div class="push-master-control ${on?'is-on':'is-off'}"><div><b>Pushversand</b><small>${on?'Der Versand ist freigegeben.':'Beim Testen werden keine Nachrichten verschickt.'}</small></div><label class="push-switch"><input id="globalPushToggle" type="checkbox" ${on?'checked':''} ${p.busy?'disabled':''}><span aria-hidden="true"></span><em>${on?'EIN':'AUS'}</em></label></div>${renderAutomaticPush(on,p.busy)}${isFullAdmin()?'<button id="openPushScheduleBtn" class="secondary" type="button">Versandplan öffnen</button>':''}${form}${p.error?`<p class="login-error">${esc(p.error)}</p>`:''}${p.message?`<p class="login-success">${esc(p.message)}</p>`:''}</div></details>`}
+const pushPlanTargets={'/':'Startseite','/?bereich=saison':'Saisonwertung','/?bereich=live':'Live-Turnier','/?bereich=konto':'Konto'};
+const pushPlanStates={planned:'Geplant',sending:'Versand läuft / Ausgang noch offen',sent:'Versand abgeschlossen',cancelled:'Abgesagt',failed:'Versand fehlgeschlagen'};
+function viennaPushInput(value){
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(value)).replace(' ','T');
+}
+function openPushSchedule(){
+  if(!isFullAdmin()||$('#pushScheduleDialog'))return;
+  const dialog=document.createElement('dialog');dialog.id='pushScheduleDialog';dialog.setAttribute('aria-labelledby','pushScheduleTitle');
+  dialog.innerHTML=`<h2 id="pushScheduleTitle">Push-Versandplan</h2><button type="button" class="secondary" data-close-plan>Schließen</button><p>Uhrzeiten gelten für Wien. Der Versand wird alle fünf Minuten geprüft. Ist der Hauptschalter aus, warten fällige Nachrichten bis zur Freigabe.</p>
+  <form><label>Titel<input name="title" maxlength="60" required></label><label>Nachricht<textarea name="message" maxlength="180" required></textarea></label>
+  <label>Ziel in der App<select name="url">${Object.entries(pushPlanTargets).map(([url,label])=>`<option value="${esc(url)}">${esc(label)}</option>`).join('')}</select></label>
+  <label>Versandzeit (Wien)<input name="when" type="datetime-local" required></label>
+  <button class="primary" type="submit">Nachricht planen</button><button type="button" class="secondary" data-reset-plan hidden>Bearbeitung beenden</button></form>
+  <p role="status" data-plan-status></p><button class="secondary" type="button" data-reload-plan>Liste aktualisieren</button><div data-plan-list></div>`;
+  document.body.append(dialog);
+  const form=dialog.querySelector('form'),fields=form.elements,submit=form.querySelector('[type=submit]'),reset=dialog.querySelector('[data-reset-plan]'),status=dialog.querySelector('[data-plan-status]'),list=dialog.querySelector('[data-plan-list]');
+  let editing=null,jobs=[],busy=false;
+  const clear=()=>{editing=null;form.reset();submit.textContent='Nachricht planen';reset.hidden=true;};
+  function draw(){
+    list.innerHTML=jobs.map(row=>`<article><b>${esc(row.title)}</b><p>${esc(row.message)}</p><small>${esc(viennaPushInput(row.send_at).replace('T',' · '))} Uhr · ${esc(pushPlanStates[row.status]||row.status)}${row.sent!=null?` · ${row.sent} angenommen, ${row.failed||0} fehlgeschlagen`:''}</small>
+    <div>${row.status==='planned'?`<button type="button" data-job="edit" data-id="${esc(row.id)}">Ändern</button><button type="button" data-job="cancel" data-id="${esc(row.id)}">Absagen</button>`:''}
+    ${row.status!=='sending'?`<button type="button" data-job="delete" data-id="${esc(row.id)}">Löschen</button>`:''}</div></article>`).join('')||'<p>Keine Nachrichten im Versandplan.</p>';
+  }
+  const refresh=async()=>{jobs=(await PushNotifications.invoke({action:'schedule-list'})).jobs||[];draw();};
+  async function run(task){
+    if(busy||!isFullAdmin())return;
+    busy=true;submit.disabled=true;
+    try{await task()}catch(error){status.textContent=error.message||'Die Anfrage ist fehlgeschlagen.'}
+    finally{busy=false;submit.disabled=false}
+  }
+  form.addEventListener('submit',e=>{e.preventDefault();void run(async()=>{
+    const payload=Object.fromEntries(new FormData(form));
+    await PushNotifications.invoke({action:'schedule-save',...payload,id:editing?.id,revision:editing?.revision});
+    clear();status.textContent='Versandzeit online gespeichert ✓';await refresh();
+  });});
+  dialog.addEventListener('click',e=>{
+    const b=e.target.closest('button');if(!b)return;
+    if(b.matches('[data-close-plan]')){dialog.close();return;}
+    if(busy)return;
+    if(b===reset){clear();return;}
+    if(b.matches('[data-reload-plan]')){void run(refresh);return;}
+    const row=jobs.find(item=>item.id===b.dataset.id);if(!row)return;
+    const action=b.dataset.job;
+    if(action==='edit'){
+      editing=row;fields.namedItem('title').value=row.title;fields.namedItem('message').value=row.message;fields.namedItem('url').value=row.url;fields.namedItem('when').value=viennaPushInput(row.send_at);
+      submit.textContent='Änderungen speichern';reset.hidden=false;fields.namedItem('title').focus();return;
+    }
+    if(action==='cancel'||action==='delete'){
+      const question=action==='cancel'?'Versand absagen? Der Eintrag bleibt in der Liste.':row.status==='planned'?'Geplante Nachricht löschen? Sie wird dann nicht versendet.':'Eintrag löschen? Bereits zugestellte Pushs bleiben auf den Geräten.';
+      if(confirm(question))void run(async()=>{
+        await PushNotifications.invoke({action:'schedule-'+action,id:row.id,revision:row.revision});
+        if(editing?.id===row.id)clear();status.textContent=action==='cancel'?'Versand abgesagt.':'Nachricht aus der Liste gelöscht.';await refresh();
+      });
+    }
+  });
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.showModal();void run(refresh);
+}
 async function setGlobalPushEnabled(enabled){if(!isAdmin())return;appSettings=mergeSettings(appSettings,{pushNotificationsEnabled:!!enabled});saveSettings();PushNotifications.error='';PushNotifications.message=enabled?'Pushnachrichten sind wieder eingeschaltet.':'Pushnachrichten sind vollständig ausgeschaltet.';renderCloudPanel();await T20Cloud.syncAll({force:true,keys:[SETTINGS_KEY]});renderCloudPanel()}
 function renderAdminAdvertising(){if(!isFullAdmin())return'';const on=appSettings.tyrolDartsAdEnabled!==false;return `<details id="adminAdvertisingDetails" class="admin-advertising admin-collapsible"><summary><span><b>TyrolDarts-Werbung</b><small>${on?'Auf der Startseite sichtbar':'Ausgeblendet'}</small></span><i aria-hidden="true">⌄</i></summary><div class="admin-collapsible-body"><div class="push-master-control ${on?'is-on':'is-off'}"><div><b>Werbung auf der Startseite</b><small>Die Karte erscheint zwischen zukünftigen und vergangenen Spielen. Turnier- und TV-Ansicht bleiben werbefrei.</small></div><label class="push-switch"><input id="tyrolDartsAdToggle" type="checkbox" ${on?'checked':''}><span aria-hidden="true"></span><em>${on?'EIN':'AUS'}</em></label></div></div></details>`}
 async function setTyrolDartsAdEnabled(enabled){if(!isFullAdmin())return;appSettings=mergeSettings(appSettings,{tyrolDartsAdEnabled:!!enabled});saveSettings();renderPublicHome({refreshRegistrations:false});renderCloudPanel();await T20Cloud.syncAll({force:true,keys:[SETTINGS_KEY]});renderCloudPanel()}
@@ -2940,6 +2998,7 @@ $('#cloudAdminPanel').addEventListener('submit',e=>{
   if(e.target.id==='adminPushForm')PushNotifications.send($('#pushTitle').value,$('#pushBody').value,$('#pushUrl').value);
 });
 $('#cloudAdminPanel').addEventListener('click',e=>{
+  if(e.target.closest('#openPushScheduleBtn')){openPushSchedule();return}
   if(e.target.id==='enterLocalAdminPreviewBtn'){T20Cloud.startLocalAdminPreview();return}
   const memberProfile=e.target.closest('[data-member-profile]');if(memberProfile){showPlayerProfile(memberProfile.dataset.memberProfile);return}
   const memberSeason=e.target.closest('[data-member-season]');if(memberSeason){selectedSeasonId=memberSeason.dataset.memberSeason;persistSelectedSeason();showSeason();return}
