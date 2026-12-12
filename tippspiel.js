@@ -162,6 +162,54 @@
     let active='games',saving=false,onlyOpen=false,showDetails=false;
     canLeave=()=>!saving&&(!drafts.size||window.confirm('Ungespeicherte Spieltipps verwerfen?'));
     const buttons={};
+    let overviewSession=[...sessions].reverse().find(t=>Date.parse(t)<=Date.now())||sessions[0];
+    async function drawOverview(){
+      if(!overviewSession){add(panel,'p','Noch keine Paarungen angelegt.');return;}
+      const current=overviewSession,bar=add(panel,'div');bar.className='t20-tip-session';
+      const picker=select(bar,'Session (MEZ)',sessions.map(t=>[t,stamp(t)+' Uhr']),current);
+      picker.onchange=()=>{overviewSession=picker.value;draw();};
+      add(panel,'p','Rang und Gesamtpunkte bis zu dieser Session. ↑/↓: Veränderung gegenüber der vorherigen Session, aus den heute gespeicherten Ergebnissen berechnet.');
+      const section=add(panel,'section');add(section,'p','Tippübersicht wird geladen …');
+      try{
+        const rows=await run(client.rpc('t20_tip_session_overview',{event_key:event.id,session_at:current}));
+        if(!section.isConnected||!dialog.open||cloud.user?.id!==uid)return;
+        section.replaceChildren();
+        if(!rows.length){add(section,'p','Noch keine Teilnehmenden.');return;}
+        const visible=matches.filter(m=>m.closes_at===current),arrows=add(section,'div');
+        const left=action(arrows,'‹',()=>scroll(-1)),right=action(arrows,'›',()=>scroll(1));
+        left.setAttribute('aria-label','Vorherige Matchspalten');right.setAttribute('aria-label','Weitere Matchspalten');
+        arrows.className='t20-tip-overview-arrows';
+        const view=add(section,'div');view.className='t20-tip-session-table';view.tabIndex=0;
+        view.setAttribute('aria-label','Tippübersicht: horizontal scrollbare Matchspalten');
+        const table=add(view,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
+        for(const name of ['Platz · Name','Gesamt'])add(head,'th',name).scope='col';
+        for(const m of visible){
+          const th=add(head,'th');th.scope='col';
+          add(th,'span',m.player_a);add(th,'span',m.player_b);
+          add(th,'small',m.score_a===null?'– : –':`${m.score_a}:${m.score_b}`);
+        }
+        for(const row of rows){
+          const tr=add(body,'tr');if(row.is_me)tr.className='t20-tip-me';
+          const name=add(tr,'th');name.scope='row';add(name,'span',`${row.place}. ${row.nickname}`);
+          const change=row.previous_place==null?0:Number(row.previous_place)-Number(row.place);
+          if(change){
+            const delta=add(name,'small',change>0?`↑ ${change}`:`↓ ${-change}`);
+            delta.className=change>0?'t20-tip-up':'t20-tip-down';
+            delta.setAttribute('aria-label',`${Math.abs(change)} Plätze ${change>0?'aufgestiegen':'gefallen'}`);
+          }
+          add(tr,'td',row.total);
+          for(const m of visible){
+            const td=add(tr,'td'),tip=row.tips?.[m.id];
+            if(Date.parse(m.closes_at)>Date.now()){td.textContent='🔒';td.setAttribute('aria-label','Bis zum Tippschluss verborgen');}
+            else if(tip){add(td,'span',`${tip.a}:${tip.b}`);if(tip.points!=null)add(td,'small',`${tip.points} Pkt.`);}
+            else {td.textContent='–';td.setAttribute('aria-label','Kein Tipp');}
+          }
+        }
+        function scroll(direction){view.scrollBy({left:direction*(head.cells[2]?.offsetWidth||100),behavior:'auto'});}
+        function updateArrows(){left.disabled=view.scrollLeft<2;right.disabled=view.scrollLeft+view.clientWidth>=view.scrollWidth-2;}
+        view.addEventListener('scroll',updateArrows,{passive:true});requestAnimationFrame(updateArrows);
+      }catch(error){if(section.isConnected)section.textContent='Tippübersicht konnte nicht geladen werden: '+error.message;}
+    }
     function drawRanking(){
       if(!ranking.length){add(panel,'p','Noch keine Tipps.');return;}
       action(panel,showDetails?'Kompakte Rangliste':'Wertungsdetails',()=>{showDetails=!showDetails;draw();});
@@ -176,6 +224,7 @@
       Object.entries(buttons).forEach(([key,b])=>b.setAttribute('aria-pressed',String(key===active)));
       bonusPanel.hidden=active!=='games';
       if(active==='ranking'){drawRanking();return;}
+      if(active==='overview'){void drawOverview();return;}
       if(active==='admin'){panel.append(adminPanel);return;}
       if(!sessions.length){add(panel,'p','Noch keine Paarungen angelegt.');return;}
       const ownRank=ranking.find(r=>r.is_me);
@@ -253,7 +302,7 @@
       panel.append(savedBar);dirty();
     }
     const adminPanel=document.createElement('div');
-    for(const [key,label] of [['games','Spiele & Tipps'],['ranking','Rangliste'],...(manager?[['admin','Verwaltung']]:[])]){
+    for(const [key,label] of [['games','Spiele & Tipps'],['ranking','Rangliste'],['overview','Tippübersicht'],...(manager?[['admin','Verwaltung']]:[])]){
       buttons[key]=action(tabs,label,()=>{active=key;draw();});
     }
     const players=[...new Set(matches.filter(m=>m.round_no===1).flatMap(m=>[m.player_a,m.player_b]))].sort((a,b)=>a.localeCompare(b,'de'));

@@ -397,10 +397,22 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261211-157"></script>
-  <script src="pwa.js?v=20261211-157"></script>
-  <script src="tippspiel.js?v=20261211-157"></script>
+  <script src="app.js?v=20261212-158"></script>
+  <script src="pwa.js?v=20261212-158"></script>
+  <script src="tippspiel.js?v=20261212-158"></script>
   <style>
+    #t20-tip-dialog .t20-tip-overview-arrows{display:flex;justify-content:space-between;margin:.4rem 0}
+    #t20-tip-dialog .t20-tip-overview-arrows button{min-width:44px;min-height:44px}
+    #t20-tip-dialog .t20-tip-session-table{overflow-x:auto;max-width:100%;border-radius:.5rem}
+    #t20-tip-dialog .t20-tip-session-table table{border-collapse:separate;border-spacing:0;padding:0}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td){min-width:6rem;text-align:center;padding:.5rem .3rem;border-bottom:1px solid var(--tip-line)}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(1){position:sticky;left:0;min-width:7rem;width:7rem;text-align:left;background:var(--tip-surface);z-index:1;overflow-wrap:anywhere}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(2){position:sticky;left:7.6rem;min-width:3.4rem;background:var(--tip-surface);z-index:1}
+    #t20-tip-dialog .t20-tip-session-table thead th{background:var(--tip-tint)}
+    #t20-tip-dialog .t20-tip-session-table .t20-tip-me :is(th,td){background:var(--tip-tint)}
+    #t20-tip-dialog .t20-tip-session-table :is(span,small){display:block}
+    #t20-tip-dialog .t20-tip-up{color:light-dark(#116239,#9ce5bc)}
+    #t20-tip-dialog .t20-tip-down{color:light-dark(#a4222d,#ffacb4)}
     #pushScheduleDialog {width:min(640px,94vw);max-height:88dvh;overflow:auto;padding:1rem;background:Canvas;color:CanvasText;border:1px solid #8795a7;border-radius:12px}
     #pushScheduleDialog::backdrop {background:#091728b5}
     #pushScheduleDialog form {display:grid;gap:.45rem;margin-block:.6rem}
