@@ -357,10 +357,22 @@
         champion=select(slot,'Weltmeister',options,bonus?.champion);
       });
     }
+    const adminDays=new Map();
+    if(manager){
+      for(const [index,day] of overviewDays.entries()){
+        const group=add(adminPanel,'details');
+        group.className='t20-tip-admin-day';
+        group.open=day===overviewDay;
+        const date=day.split('-').reverse().join('.');
+        add(group,'summary',`${index+1}. Spieltag · ${date}`);
+        adminDays.set(day,group);
+      }
+      if(!adminDays.size)add(adminPanel,'p','Noch keine Paarungen angelegt.');
+    }
     if(manager)for(const m of matches){
       const pairing=`${m.player_a} – ${m.player_b}`;
       let choice,submitted;
-      const f=form(adminPanel,'Speichern',()=>{
+      const f=form(adminDays.get(viennaDay(m.closes_at)),'Speichern',()=>{
         submitted=choice.value.split(':').map(Number);
         const [score_a,score_b]=submitted;
         return run(client.from('t20_tip_matches').update({score_a,score_b}).eq('id',m.id).select('id').single());
