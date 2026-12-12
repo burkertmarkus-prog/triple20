@@ -166,48 +166,54 @@
     async function drawOverview(){
       if(!overviewSession){add(panel,'p','Noch keine Paarungen angelegt.');return;}
       const current=overviewSession,bar=add(panel,'div');bar.className='t20-tip-session';
-      const picker=select(bar,'Session (MEZ)',sessions.map(t=>[t,stamp(t)+' Uhr']),current);
-      picker.onchange=()=>{overviewSession=picker.value;draw();};
-      add(panel,'p','Rang und Gesamtpunkte bis zu dieser Session. ↑/↓: Veränderung gegenüber der vorherigen Session, aus den heute gespeicherten Ergebnissen berechnet.');
+      bar.classList.add('t20-tip-day-picker');
+      const index=sessions.indexOf(current);
+      function go(day){overviewSession=day;draw();}
+      const left=action(bar,'‹',()=>go(sessions[index-1]));left.disabled=index===0;left.setAttribute('aria-label','Vorheriger Spieltag');
+      const picker=add(bar,'select');picker.setAttribute('aria-label','Spieltag auswählen');
+      sessions.forEach((day,i)=>{const option=add(picker,'option',`${i+1}. Spieltag`);option.value=day;});
+      picker.value=current;picker.onchange=()=>go(picker.value);
+      const right=action(bar,'›',()=>go(sessions[index+1]));right.disabled=index===sessions.length-1;right.setAttribute('aria-label','Nächster Spieltag');
       const section=add(panel,'section');add(section,'p','Tippübersicht wird geladen …');
       try{
-        const rows=await run(client.rpc('t20_tip_session_overview',{event_key:event.id,session_at:current}));
+        const rows=await run(client.rpc('t20_tip_session_overview_v2',{event_key:event.id,session_at:current}));
         if(!section.isConnected||!dialog.open||cloud.user?.id!==uid)return;
         section.replaceChildren();
         if(!rows.length){add(section,'p','Noch keine Teilnehmenden.');return;}
-        const visible=matches.filter(m=>m.closes_at===current),arrows=add(section,'div');
-        const left=action(arrows,'‹',()=>scroll(-1)),right=action(arrows,'›',()=>scroll(1));
-        left.setAttribute('aria-label','Vorherige Matchspalten');right.setAttribute('aria-label','Weitere Matchspalten');
-        arrows.className='t20-tip-overview-arrows';
+        const visible=matches.filter(m=>m.closes_at===current);
         const view=add(section,'div');view.className='t20-tip-session-table';view.tabIndex=0;
         view.setAttribute('aria-label','Tippübersicht: horizontal scrollbare Matchspalten');
         const table=add(view,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
-        for(const name of ['Platz · Name','Gesamt'])add(head,'th',name).scope='col';
+        table.style.setProperty('--tip-match-count',visible.length);
+        for(const [label,full] of [['Pos','Position'],['Name','Name'],['P','Spielpunkte dieser Session'],['B','Bonuspunkte dieser Session'],['G','Gesamtpunkte bis zu dieser Session']]){
+          const th=add(head,'th',label);th.scope='col';th.title=full;th.setAttribute('aria-label',full);
+        }
         for(const m of visible){
           const th=add(head,'th');th.scope='col';
-          add(th,'span',m.player_a);add(th,'span',m.player_b);
+          th.title=`${m.player_a} – ${m.player_b}`;
+          const short=name=>String(name).trim().split(/\s+/).at(-1).slice(0,3).toLocaleUpperCase('de-AT');
+          for(const name of [m.player_a,m.player_b])add(th,'span',short(name)).setAttribute('aria-label',name);
           add(th,'small',m.score_a===null?'– : –':`${m.score_a}:${m.score_b}`);
         }
         for(const row of rows){
           const tr=add(body,'tr');if(row.is_me)tr.className='t20-tip-me';
-          const name=add(tr,'th');name.scope='row';add(name,'span',`${row.place}. ${row.nickname}`);
+          const pos=add(tr,'td',row.place),name=add(tr,'th');name.scope='row';name.title=row.nickname;add(name,'span',row.nickname);
           const change=row.previous_place==null?0:Number(row.previous_place)-Number(row.place);
           if(change){
-            const delta=add(name,'small',change>0?`↑ ${change}`:`↓ ${-change}`);
+            const delta=add(pos,'small',change>0?`↑${change}`:`↓${-change}`);
             delta.className=change>0?'t20-tip-up':'t20-tip-down';
             delta.setAttribute('aria-label',`${Math.abs(change)} Plätze ${change>0?'aufgestiegen':'gefallen'}`);
           }
+          add(tr,'td',visible.reduce((sum,m)=>sum+Number(row.tips?.[m.id]?.points??0),0));
+          add(tr,'td',row.bonus_points);
           add(tr,'td',row.total);
           for(const m of visible){
             const td=add(tr,'td'),tip=row.tips?.[m.id];
             if(Date.parse(m.closes_at)>Date.now()){td.textContent='🔒';td.setAttribute('aria-label','Bis zum Tippschluss verborgen');}
-            else if(tip){add(td,'span',`${tip.a}:${tip.b}`);if(tip.points!=null)add(td,'small',`${tip.points} Pkt.`);}
+            else if(tip){td.append(`${tip.a}:${tip.b}`);if(tip.points!=null)add(td,'sub',tip.points).setAttribute('aria-label',`${tip.points} Punkte`);}
             else {td.textContent='–';td.setAttribute('aria-label','Kein Tipp');}
           }
         }
-        function scroll(direction){view.scrollBy({left:direction*(head.cells[2]?.offsetWidth||100),behavior:'auto'});}
-        function updateArrows(){left.disabled=view.scrollLeft<2;right.disabled=view.scrollLeft+view.clientWidth>=view.scrollWidth-2;}
-        view.addEventListener('scroll',updateArrows,{passive:true});requestAnimationFrame(updateArrows);
       }catch(error){if(section.isConnected)section.textContent='Tippübersicht konnte nicht geladen werden: '+error.message;}
     }
     function drawRanking(){

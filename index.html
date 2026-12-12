@@ -397,17 +397,23 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
-  <script src="app.js?v=20261212-158"></script>
-  <script src="pwa.js?v=20261212-158"></script>
-  <script src="tippspiel.js?v=20261212-158"></script>
+  <script src="app.js?v=20261212-159"></script>
+  <script src="pwa.js?v=20261212-159"></script>
+  <script src="tippspiel.js?v=20261212-159"></script>
   <style>
-    #t20-tip-dialog .t20-tip-overview-arrows{display:flex;justify-content:space-between;margin:.4rem 0}
-    #t20-tip-dialog .t20-tip-overview-arrows button{min-width:44px;min-height:44px}
+    #t20-tip-dialog .t20-tip-day-picker{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:.45rem}
+    #t20-tip-dialog .t20-tip-day-picker :is(button,select){min-height:44px;margin:0}
+    #t20-tip-dialog .t20-tip-day-picker select{width:100%;text-align:center;min-width:0}
     #t20-tip-dialog .t20-tip-session-table{overflow-x:auto;max-width:100%;border-radius:.5rem}
-    #t20-tip-dialog .t20-tip-session-table table{border-collapse:separate;border-spacing:0;padding:0}
-    #t20-tip-dialog .t20-tip-session-table :is(th,td){min-width:6rem;text-align:center;padding:.5rem .3rem;border-bottom:1px solid var(--tip-line)}
-    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(1){position:sticky;left:0;min-width:7rem;width:7rem;text-align:left;background:var(--tip-surface);z-index:1;overflow-wrap:anywhere}
-    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(2){position:sticky;left:7.6rem;min-width:3.4rem;background:var(--tip-surface);z-index:1}
+    #t20-tip-dialog .t20-tip-session-table table{table-layout:fixed;width:calc(198px + 46px * var(--tip-match-count));min-width:0;border-collapse:separate;border-spacing:0;padding:0}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td){box-sizing:border-box;width:46px;min-width:0;text-align:center;padding:.3rem .1rem;border-bottom:1px solid var(--tip-line);font-size:.875rem;letter-spacing:normal}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(-n+5){position:sticky;background:var(--tip-surface);z-index:1}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(1){left:0;width:32px}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(2){left:32px;width:82px;text-align:left;overflow-wrap:anywhere}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(3){left:114px;width:28px}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(4){left:142px;width:28px}
+    #t20-tip-dialog .t20-tip-session-table :is(th,td):nth-child(5){left:170px;width:28px;font-weight:700}
+    #t20-tip-dialog .t20-tip-session-table sub{margin-left:1px}
     #t20-tip-dialog .t20-tip-session-table thead th{background:var(--tip-tint)}
     #t20-tip-dialog .t20-tip-session-table .t20-tip-me :is(th,td){background:var(--tip-tint)}
     #t20-tip-dialog .t20-tip-session-table :is(span,small){display:block}
