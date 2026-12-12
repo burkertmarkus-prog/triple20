@@ -187,7 +187,7 @@
       async function loadDay(current,version){
       section.setAttribute('aria-busy','true');
       try{
-        const rows=await run(client.rpc('t20_tip_session_overview_v3',{event_key:event.id,spieltag:current}));
+        const rows=await run(client.rpc('t20_tip_session_overview_v4',{event_key:event.id,spieltag:current}));
         if(version!==request||!section.isConnected||!dialog.open||cloud.user?.id!==uid)return;
         const previousScroll=dialog.scrollTop;
         section.replaceChildren();
@@ -221,9 +221,9 @@
           add(tr,'td',row.total);
           for(const m of visible){
             const td=add(tr,'td'),tip=row.tips?.[m.id];
-            if(Date.parse(m.closes_at)>Date.now()){td.textContent='🔒';td.setAttribute('aria-label','Bis zum Tippschluss verborgen');}
+            if(tip?.pending){td.textContent='-:-';td.setAttribute('aria-label','Tipp abgegeben, bis zum Tippschluss verborgen');}
             else if(tip){td.append(`${tip.a}:${tip.b}`);if(tip.points!=null)add(td,'sub',tip.points).setAttribute('aria-label',`${tip.points} Punkte`);}
-            else {td.textContent='–';td.setAttribute('aria-label','Kein Tipp');}
+            else td.setAttribute('aria-label','Kein Tipp');
           }
         }
         dialog.scrollTop=previousScroll;
