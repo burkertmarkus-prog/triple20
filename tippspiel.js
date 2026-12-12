@@ -162,30 +162,42 @@
     let active='games',saving=false,onlyOpen=false,showDetails=false;
     canLeave=()=>!saving&&(!drafts.size||window.confirm('Ungespeicherte Spieltipps verwerfen?'));
     const buttons={};
-    let overviewSession=[...sessions].reverse().find(t=>Date.parse(t)<=Date.now())||sessions[0];
-    async function drawOverview(){
-      if(!overviewSession){add(panel,'p','Noch keine Paarungen angelegt.');return;}
-      const current=overviewSession,bar=add(panel,'div');bar.className='t20-tip-session';
+    const viennaDay=t=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+    const overviewDays=[...new Set(sessions.map(viennaDay))];
+    const todayForOverview=viennaDay(Date.now());
+    let overviewDay=overviewDays.find(day=>day>=todayForOverview)||overviewDays.at(-1);
+    function drawOverview(){
+      if(!overviewDay){add(panel,'p','Noch keine Paarungen angelegt.');return;}
+      const bar=add(panel,'div');bar.className='t20-tip-session';
       bar.classList.add('t20-tip-day-picker');
-      const index=sessions.indexOf(current);
-      function go(day){overviewSession=day;draw();}
-      const left=action(bar,'‹',()=>go(sessions[index-1]));left.disabled=index===0;left.setAttribute('aria-label','Vorheriger Spieltag');
+      const left=action(bar,'‹',()=>go(overviewDays[overviewDays.indexOf(overviewDay)-1]));left.setAttribute('aria-label','Vorheriger Spieltag');
       const picker=add(bar,'select');picker.setAttribute('aria-label','Spieltag auswählen');
-      sessions.forEach((day,i)=>{const option=add(picker,'option',`${i+1}. Spieltag`);option.value=day;});
-      picker.value=current;picker.onchange=()=>go(picker.value);
-      const right=action(bar,'›',()=>go(sessions[index+1]));right.disabled=index===sessions.length-1;right.setAttribute('aria-label','Nächster Spieltag');
+      overviewDays.forEach((day,i)=>{const option=add(picker,'option',`${i+1}. Spieltag`);option.value=day;});
+      picker.onchange=()=>go(picker.value);
+      const right=action(bar,'›',()=>go(overviewDays[overviewDays.indexOf(overviewDay)+1]));right.setAttribute('aria-label','Nächster Spieltag');
       const section=add(panel,'section');add(section,'p','Tippübersicht wird geladen …');
+      let request=0;
+      function go(day){
+        if(!day)return;
+        overviewDay=day;picker.value=day;
+        const index=overviewDays.indexOf(day);
+        left.disabled=index===0;right.disabled=index===overviewDays.length-1;
+        void loadDay(day,++request);
+      }
+      async function loadDay(current,version){
+      section.setAttribute('aria-busy','true');
       try{
-        const rows=await run(client.rpc('t20_tip_session_overview_v2',{event_key:event.id,session_at:current}));
-        if(!section.isConnected||!dialog.open||cloud.user?.id!==uid)return;
+        const rows=await run(client.rpc('t20_tip_session_overview_v3',{event_key:event.id,spieltag:current}));
+        if(version!==request||!section.isConnected||!dialog.open||cloud.user?.id!==uid)return;
+        const previousScroll=dialog.scrollTop;
         section.replaceChildren();
         if(!rows.length){add(section,'p','Noch keine Teilnehmenden.');return;}
-        const visible=matches.filter(m=>m.closes_at===current);
+        const visible=matches.filter(m=>viennaDay(m.closes_at)===current);
         const view=add(section,'div');view.className='t20-tip-session-table';view.tabIndex=0;
         view.setAttribute('aria-label','Tippübersicht: horizontal scrollbare Matchspalten');
         const table=add(view,'table'),head=add(add(table,'thead'),'tr'),body=add(table,'tbody');
         table.style.setProperty('--tip-match-count',visible.length);
-        for(const [label,full] of [['Pos','Position'],['Name','Name'],['P','Spielpunkte dieser Session'],['B','Bonuspunkte dieser Session'],['G','Gesamtpunkte bis zu dieser Session']]){
+        for(const [label,full] of [['Pos','Position'],['Name','Name'],['P','Spielpunkte dieses Spieltags'],['B','Bonuspunkte dieses Spieltags'],['G','Gesamtpunkte bis zu diesem Spieltag']]){
           const th=add(head,'th',label);th.scope='col';th.title=full;th.setAttribute('aria-label',full);
         }
         for(const m of visible){
@@ -214,7 +226,11 @@
             else {td.textContent='–';td.setAttribute('aria-label','Kein Tipp');}
           }
         }
-      }catch(error){if(section.isConnected)section.textContent='Tippübersicht konnte nicht geladen werden: '+error.message;}
+        dialog.scrollTop=previousScroll;
+      }catch(error){if(version===request&&section.isConnected)section.textContent='Tippübersicht konnte nicht geladen werden: '+error.message;}
+      finally{if(version===request)section.removeAttribute('aria-busy');}
+      }
+      go(overviewDay);
     }
     function drawRanking(){
       if(!ranking.length){add(panel,'p','Noch keine Tipps.');return;}
