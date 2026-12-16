@@ -2030,8 +2030,11 @@ async function sharePublicEventOnWhatsApp(key){
   window.open(`https://wa.me/?text=${encodeURIComponent(message)}`,'_blank','noopener,noreferrer');
 }
 function resultGraphicPlayers(tournament={}){
-  const ranked=[...(tournament.results||[])].filter(item=>item?.name).sort((a,b)=>(b.points||0)-(a.points||0)||(b.wins||0)-(a.wins||0)||(a.losses||0)-(b.losses||0)||((b.legsFor||0)-(b.legsAgainst||0))-((a.legsFor||0)-(a.legsAgainst||0))||(a.rank||999)-(b.rank||999)||String(a.name).localeCompare(String(b.name),'de'));if(ranked.length)return ranked.slice(0,3);
-  const names=[tournament.winner,...(tournament.top3||[])].filter(Boolean);return [...new Set(names)].slice(0,3).map((name,index)=>({name,rank:index+1}));
+  const rank=item=>Number(item.rank)>0?Number(item.rank):Infinity;
+  const ranked=(tournament.results||[]).filter(item=>item?.name).sort((a,b)=>rank(a)-rank(b));
+  const byName=new Map(ranked.map(item=>[item.name,item]));
+  const names=[tournament.winner,...(tournament.top3||[]),...ranked.map(item=>item.name)].filter(Boolean);
+  return [...new Set(names)].slice(0,3).map((name,index)=>({...byName.get(name),name,rank:index+1}));
 }
 function drawResultGraphic(tournament={}){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),width=1080,height=1350;canvas.width=width;canvas.height=height;
