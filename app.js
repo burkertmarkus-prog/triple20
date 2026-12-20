@@ -18,6 +18,7 @@ let resultGraphicBlob=null,resultGraphicFilename='Triple20_Ergebnis.png';
 let tournamentRegistrationCounts={},tournamentRegistrations=[],registrationsLoading=false;
 const CHECKIN_STORAGE_KEY='triple20_admin_checkins';
 let adminCheckInEventKey='';
+const checkInDrafts=new Map();
 let recommendationClickStats={},recommendationClicksLoading=false;
 let statsStationMatches=[],statsStationImageUrl='',statsStationPending=null;
 const PENDING_RECOMMENDATION_CLICKS_KEY='triple20_pending_recommendation_clicks';
@@ -452,14 +453,36 @@ function upcomingAdminEvents(){
   const today=todayIso(),activeScheduleIds=new Set([state.scheduledEventId,...Object.values(state.competitions||{}).map(competition=>competition?.scheduledEventId)].filter(Boolean));return publicTournamentRecords().filter(item=>item.planned&&!activeScheduleIds.has(item.id)&&item.date>=today).sort((a,b)=>(a.date||'').localeCompare(b.date||'')||(a.startTime||'').localeCompare(b.startTime||'')||(a.name||'').localeCompare(b.name||'','de'));
 }
 function checkInData(event){
-  const eventKey=registrationEventKey(event),registered=tournamentRegistrations.filter(row=>row.event_key===eventKey);
-  return{ids:registered.map(row=>row.user_id)};
+  const key=registrationEventKey(event),registered=tournamentRegistrations.filter(row=>row.event_key===key);
+  const people=new Map(),add=(id,name,registered=false)=>{
+    name=(name||'').trim();if(name)people.set(id,{id,name,registered});
+  };
+  for(const p of T20Cloud.adminProfiles||[])add(p.id,p.nickname||p.display_name);
+  for(const p of registered)add(p.user_id,people.get(p.user_id)?.name||p.nickname,true);
+  const season=(seasonStore.seasons||[]).find(s=>s.id===event.seasonId)||seasonForScheduledEvent(event.id);
+  for(const name of season?seasonMembers(season):[]){
+    if(![...people.values()].some(p=>normalizedPlayerName(p.name)===normalizedPlayerName(name)))add('name:'+name,name);
+  }
+  if(!checkInDrafts.has(key))checkInDrafts.set(key,{present:new Set(),guests:[]});
+  return {people:[...people.values()].sort((a,b)=>a.name.localeCompare(b.name,'de')),draft:checkInDrafts.get(key)};
 }
 function renderAdminCheckIn(){
   if(!adminCheckInEventKey)return'';
   const event=upcomingAdminEvents().find(item=>registrationEventKey(item)===adminCheckInEventKey);if(!event)return'';
-  const data=checkInData(event),registeredCount=data.ids.length;
-  return `<section class="admin-checkin"><div class="admin-section-heading"><div><span class="eyebrow">AUSGEWÄHLTES TURNIER</span><h3>${esc(event.name||'Spieltag')}</h3><p class="view-note">${publicDate(event.date)}${publicStartTime(event)?` · ${esc(publicStartTime(event))}`:''} · ${esc(event.competitionLabel||'Offen')}</p></div><button class="secondary" type="button" data-checkin-close>Schließen</button></div><div class="checkin-summary"><b>${registeredCount}</b><span>${registeredCount===1?'Anmeldung':'Anmeldungen'}</span><small>werden automatisch übernommen</small></div><p class="view-note">Danach kannst du gespeicherte Mitglieder und Gäste ergänzen oder abwesende Teilnehmende entfernen.</p><button class="primary checkin-transfer" type="button" data-checkin-transfer>TURNIER VORBEREITEN <span>→</span></button></section>`;
+  const {people,draft}=checkInData(event),count=checkInPlayers(event).length;
+  const list=registered=>people.filter(p=>p.registered===registered).map(p=>`<label class="checkin-person"><input type="checkbox" data-checkin-person="${esc(p.id)}" ${draft.present.has(p.id)?'checked':''}> ${esc(p.name)}</label>`).join('')||'<p class="view-note">Keine Einträge.</p>';
+  return `<section class="admin-checkin"><h3>${esc(event.name||'Spieltag')}</h3><p>${publicDate(event.date)} · ${esc(publicStartTime(event)||'')} · Nur Anwesende auswählen.</p><h4>Vorangemeldete</h4><div class="checkin-people">${list(true)}</div><details data-checkin-spontaneous><summary>Spontane Spieler aus dem Verein</summary><div class="checkin-people">${list(false)}</div></details><form data-checkin-guest-form><label>Gast ohne Konto<input name="guest" required maxlength="60" placeholder="Spielname"></label><button class="secondary" type="submit">Gast hinzufügen</button></form><ul>${draft.guests.map((name,i)=>`<li>${esc(name)} <button class="secondary" type="button" data-checkin-remove="${i}" aria-label="Gast ${esc(name)} entfernen">Entfernen</button></li>`).join('')}</ul><button class="primary checkin-transfer" type="button" data-checkin-transfer ${count?'':'disabled'}>${count} Anwesende übernehmen →</button></section>`;
+}
+function checkInPlayers(event){
+  const {people,draft}=checkInData(event);
+  return [...people.filter(p=>draft.present.has(p.id)).map(p=>({name:p.name,id:p.id.startsWith('name:')?'':p.id})),...draft.guests.map(name=>({name,id:''}))];
+}
+function renderDashboardCheckIn(){
+  const panel=$('#dashboardCheckIn');if(!panel)return;
+  const events=isAdmin()?upcomingAdminEvents():[];
+  if(!events.length){panel.innerHTML=isAdmin()?'<h2>Check-in vor Ort</h2><p>Kein angekündigtes Turnier. Ein spontanes Turnier kannst du über die Turnierleitung vorbereiten.</p>':'';return}
+  if(!events.some(e=>registrationEventKey(e)===adminCheckInEventKey))adminCheckInEventKey=registrationEventKey(events[0]);
+  panel.innerHTML=`<h2>Check-in vor Ort</h2><label>Turnier <select data-dashboard-checkin-event>${events.map(e=>{const key=registrationEventKey(e);return `<option value="${esc(key)}" ${key===adminCheckInEventKey?'selected':''}>${esc(publicDate(e.date)+' · '+(e.name||'Spieltag')+' · '+(e.competitionLabel||'Offen'))}</option>`}).join('')}</select></label>${renderAdminCheckIn()}`;
 }
 function tournamentScheduleFormHtml(){
   return `<details class="public-admin-schedule tournament-schedule-create card slim-card"><summary><span><b>Neues Turnier ankündigen</b><small>Termin, Bewerb und optionale Wertung festlegen</small></span><i aria-hidden="true">⌄</i></summary><div class="tournament-schedule-create-body"><div><span class="eyebrow">TURNIERLEITUNG</span><h3>Turnier ankündigen</h3><p>Der Termin erscheint sofort im öffentlichen Zuschauerbereich.</p></div><form id="publicScheduleForm"><label>Datum<input id="publicScheduleDate" type="date" required></label><label>Startzeit<input id="publicScheduleTime" type="time" value="19:00" required></label><label>Bezeichnung<input id="publicScheduleName" maxlength="60" placeholder="z. B. Dienstagsturnier" required></label><label>Bewerb<select id="publicScheduleCompetition"><option value="men">Herren</option><option value="women">Damen</option><option value="open">Offen</option></select></label><label>Wertung (optional)<select id="publicScheduleSeason"></select></label><button class="primary" type="submit">TURNIER ANKÜNDIGEN <span>→</span></button><p id="publicScheduleStatus" class="public-schedule-status hidden" role="status" aria-live="assertive"></p></form></div></details>`;
@@ -477,7 +500,7 @@ function renderAdminMemberAssignment(){
 function renderAdminDashboard({account=false}={}){
   const upcoming=upcomingAdminEvents(),live=Object.values(state.competitions||{}).filter(competitionIsLive).length,online=T20Cloud.onlineUserIds?.size||0,lastSync=T20Cloud.lastSyncAt?new Intl.DateTimeFormat('de-AT',{dateStyle:'short',timeStyle:'short'}).format(new Date(T20Cloud.lastSyncAt)):'–',registrationTotal=upcoming.reduce((sum,event)=>sum+(tournamentRegistrationCounts[registrationEventKey(event)]||0),0);
   const events=upcoming.length?`<div class="admin-event-grid">${upcoming.map(event=>{const key=registrationEventKey(event),count=tournamentRegistrationCounts[key]||0,selected=key===adminCheckInEventKey;return `<button class="admin-event-card ${selected?'is-selected':''}" type="button" data-admin-checkin="${esc(key)}" aria-expanded="${selected}"><time>${publicDate(event.date)}${publicStartTime(event)?`<b>${esc(publicStartTime(event))}</b>`:''}</time><span><b>${esc(event.name||'Spieltag')}</b><small>${esc(event.competitionLabel||'Offen')}${event.seasonName?` · ${esc(event.seasonName)}`:''}</small></span><strong>${count}<small>${count===1?' Anmeldung':' Anmeldungen'}</small></strong><i>›</i></button>`}).join('')}</div>`:`<div class="admin-next-empty"><div><h3>Kein kommendes Turnier</h3><p>Lege oben unter „Neues Turnier ankündigen“ den nächsten Termin an.</p></div></div>`;
-  const body=`${account?'':tournamentScheduleFormHtml()}<div class="admin-compact-stats"><span><small>Mitglieder</small><b>${T20Cloud.adminProfiles?.length||0}</b></span><span><small>Online</small><b>${online}</b></span><span><small>Live</small><b>${live}</b></span><span class="admin-last-sync"><small>Abgleich</small><b>${esc(lastSync)}</b></span></div><div class="admin-prep-heading"><div><span class="eyebrow">TURNIERLEITUNG</span><h3>Angekündigte Turniere vorbereiten</h3></div></div>${events}${renderAdminCheckIn()}${account?'':adminMemberAssignmentHtml()}`;
+  const body=`${account?'':tournamentScheduleFormHtml()}<div class="admin-compact-stats"><span><small>Mitglieder</small><b>${T20Cloud.adminProfiles?.length||0}</b></span><span><small>Online</small><b>${online}</b></span><span><small>Live</small><b>${live}</b></span><span class="admin-last-sync"><small>Abgleich</small><b>${esc(lastSync)}</b></span></div><div class="admin-prep-heading"><div><span class="eyebrow">TURNIERLEITUNG</span><h3>Angekündigte Turniere vorbereiten</h3></div></div>${events}${account?'':adminMemberAssignmentHtml()}`;
   return account?`<details id="adminDashboardDetails" class="admin-dashboard-compact admin-collapsible"><summary><span><b>Turnierleitung</b><small>${upcoming.length} kommende${upcoming.length===1?'s Turnier':' Turniere'} · ${registrationTotal} Anmeldung${registrationTotal===1?'':'en'}</small></span><i aria-hidden="true">⌄</i></summary><div class="admin-collapsible-body">${body}</div></details>`:`<section class="admin-dashboard-compact tournament-management-dashboard"><div class="tournament-management-heading"><div><span class="eyebrow">GESCHÜTZTER BEREICH</span><h2>Turnierleitung</h2><p>Angekündigte Turniere vorbereiten, Teilnehmende übernehmen und Turniere starten.</p></div></div><div class="admin-collapsible-body">${body}</div></section>`;
 }
 function renderTournamentManagement(){const panel=$('#tournamentManagementPanel');if(!panel)return;panel.classList.toggle('hidden',!canManageTournament());panel.innerHTML=canManageTournament()?renderAdminDashboard():'';prepareTournamentScheduleForm();renderAdminMemberAssignment()}
@@ -493,12 +516,12 @@ function renderPersonalMemberOverview(){
 }
 function renderStaffMemberIdentity(){
   const c=T20Cloud,p=c.profile||{},roleLabel=c.role==='admin'?'Vereinsadministrator':'Turnierleitung',initial=esc((p.nickname||p.display_name||c.user?.email||'?').trim().charAt(0).toUpperCase()||'?'),avatar=c.avatarSignedUrl?`<img src="${esc(c.avatarSignedUrl)}" alt="Profilfoto">`:initial,nickname=p.nickname||'Spitzname noch nicht eingetragen';
-  const lab=isFullAdmin()?'<button id="openDartVisionLabBtn" class="secondary dartvision-account-link" type="button">DartVision-Labor öffnen</button>':'';
-  return `<section class="staff-member-identity"><div class="profile-heading"><div><span class="profile-avatar">${avatar}</span><div><span class="eyebrow">MITGLIED &amp; ${esc(roleLabel.toUpperCase())}</span><h3>${esc(nickname)}</h3><p class="view-note">${esc(p.display_name||'Vor- und Zuname fehlen')} · ${esc(c.user?.email||'')}</p></div></div><button id="adminLogoutBtn" class="secondary" type="button">Abmelden</button></div>${renderPersonalMemberOverview()}${lab}<details id="staffProfileSettings" class="member-account-settings"><summary><span><b>Profil &amp; Benachrichtigungen</b><small>Push, Profilfoto und persönliche Angaben verwalten</small></span><i aria-hidden="true">⌄</i></summary><div class="member-account-settings-body">${renderMemberPush()}<section class="member-profile-settings"><div class="member-settings-heading"><span class="eyebrow">PROFIL</span><h3>Persönliche Angaben</h3></div><div class="avatar-actions"><label class="secondary avatar-upload">${c.avatarBusy?'Bild wird verarbeitet …':'Profilfoto auswählen'}<input id="profileAvatarInput" type="file" accept="image/*" ${c.avatarBusy?'disabled':''}></label>${p.avatar_url?`<button id="removeAvatarBtn" class="danger" type="button" ${c.avatarBusy?'disabled':''}>Foto entfernen</button>`:''}<small>Profilfoto, Spitzname und vollständigen Namen hier verwalten.</small></div><p id="loginError" class="login-error">${esc(c.authError||'')}</p><p class="login-success ${c.authMessage?'':'hidden'}">${esc(c.authMessage||'')}</p><form id="memberProfileForm" class="profile-form"><label>Spitzname<input id="profileNickname" maxlength="30" value="${esc(p.nickname||'')}" required></label><label>Vor- und Zuname<input id="profileDisplayName" maxlength="60" value="${esc(p.display_name||'')}" autocomplete="name" required></label><button class="primary" type="submit">${c.profileBusy?'Wird gespeichert …':'PROFIL SPEICHERN'}</button></form></section></div></details></section>`;
+  return `<section class="staff-member-identity"><div class="profile-heading"><div><span class="profile-avatar">${avatar}</span><div><span class="eyebrow">MITGLIED &amp; ${esc(roleLabel.toUpperCase())}</span><h3>${esc(nickname)}</h3><p class="view-note">${esc(p.display_name||'Vor- und Zuname fehlen')} · ${esc(c.user?.email||'')}</p></div></div><button id="adminLogoutBtn" class="secondary" type="button">Abmelden</button></div>${renderPersonalMemberOverview()}<details id="staffProfileSettings" class="member-account-settings"><summary><span><b>Profil &amp; Benachrichtigungen</b><small>Push, Profilfoto und persönliche Angaben verwalten</small></span><i aria-hidden="true">⌄</i></summary><div class="member-account-settings-body">${renderMemberPush()}<section class="member-profile-settings"><div class="member-settings-heading"><span class="eyebrow">PROFIL</span><h3>Persönliche Angaben</h3></div><div class="avatar-actions"><label class="secondary avatar-upload">${c.avatarBusy?'Bild wird verarbeitet …':'Profilfoto auswählen'}<input id="profileAvatarInput" type="file" accept="image/*" ${c.avatarBusy?'disabled':''}></label>${p.avatar_url?`<button id="removeAvatarBtn" class="danger" type="button" ${c.avatarBusy?'disabled':''}>Foto entfernen</button>`:''}<small>Profilfoto, Spitzname und vollständigen Namen hier verwalten.</small></div><p id="loginError" class="login-error">${esc(c.authError||'')}</p><p class="login-success ${c.authMessage?'':'hidden'}">${esc(c.authMessage||'')}</p><form id="memberProfileForm" class="profile-form"><label>Spitzname<input id="profileNickname" maxlength="30" value="${esc(p.nickname||'')}" required></label><label>Vor- und Zuname<input id="profileDisplayName" maxlength="60" value="${esc(p.display_name||'')}" autocomplete="name" required></label><button class="primary" type="submit">${c.profileBusy?'Wird gespeichert …':'PROFIL SPEICHERN'}</button></form></section></div></details></section>`;
 }
 function renderCloudPanel(){
   const panel=$('#cloudAdminPanel');if(!panel||!window.T20Cloud)return;
-  const c=T20Cloud,summary=backupPreview();
+  const c=T20Cloud,summary=backupPreview(),clubPanel=$('#clubAdminPanel');
+  if(clubPanel&&!isFullAdmin())clubPanel.replaceChildren();
   if(T20_LOCAL_PREVIEW&&!c.session){replaceCloudPanelHtml(panel,`<div class="account-grid unified-login"><section><span class="eyebrow">SICHERER TESTBETRIEB</span><h3>Lokaler Testmodus</h3><p class="view-note">Anmeldung und Cloud-Speicherung sind in dieser Vorschau ausgeschaltet. Änderungen bleiben ausschließlich in diesem Browser auf diesem Mac.</p><p class="login-success">Die produktiven Vereinsdaten und Mitgliederkonten werden nicht verändert.</p><button id="enterLocalAdminPreviewBtn" class="primary" type="button">VERWALTUNG LOKAL TESTEN</button></section></div>`);return}
   if(c.authHandoffActive){panel.innerHTML=`<section class="auth-handoff"><span>✓</span><h3>Anmeldung erfolgreich</h3><p>Triple20 ist bereits in einem anderen Tab geöffnet. Dieser Tab wird geschlossen.</p><div><button id="closeAuthTabBtn" class="primary" type="button">DIESES FENSTER SCHLIESSEN</button><button id="continueAuthTabBtn" class="secondary" type="button">HIER WEITER</button></div></section>`;return}
   if(!c.session){const memberLogin=c.otpEmail?`<form id="memberCodeForm" class="member-code-form"><label>Anmeldecode für <b>${esc(c.otpEmail)}</b><input id="memberOtpCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="6-stelliger Code" required></label><button class="primary" type="submit">${c.otpVerifyBusy?'Wird geprüft …':'CODE BESTÄTIGEN'}</button><button id="changeMemberEmailBtn" class="secondary" type="button">Andere E-Mail</button><button id="resendMemberCodeBtn" class="link-btn" type="button" ${c.magicLinkBusy?'disabled':''}>${c.magicLinkBusy?'Code wird gesendet …':'Neuen Code senden'}</button></form>`:`<form id="memberLoginForm" class="member-login"><input id="memberEmail" type="email" placeholder="E-Mail-Adresse" autocomplete="email" required><button class="primary" type="submit">${c.magicLinkBusy?'Code wird gesendet …':'ANMELDECODE ANFORDERN'}</button></form>`;replaceCloudPanelHtml(panel,`<div class="account-grid unified-login"><section><h3>Anmeldung</h3><p class="view-note">Mitglieder, Turnierleitungen und Vereinsadministrator melden sich hier gleich an. Die hinterlegte Berechtigung wird danach automatisch geladen.</p><p id="loginError" class="login-error">${esc(c.authError||'')}</p><p class="login-success ${c.authMessage?'':'hidden'}">${esc(c.authMessage||'')}</p>${memberLogin}</section></div>`);return}
@@ -507,7 +530,8 @@ function renderCloudPanel(){
     replaceCloudPanelHtml(panel,`<section class="member-profile"><div class="profile-heading"><div><span class="profile-avatar">${avatar}</span><div><h3>${esc(nickname)}</h3><p class="view-note">${esc(p.display_name||'Vor- und Zuname fehlen')} · ${esc(c.user?.email||'')}</p></div></div><button id="memberLogoutBtn" class="secondary" type="button">Abmelden</button></div>${renderPersonalMemberOverview()}<details id="memberAccountSettings" class="member-account-settings"><summary><span><b>Profil &amp; Benachrichtigungen</b><small>Push, Profilfoto und persönliche Daten verwalten</small></span><i aria-hidden="true">⌄</i></summary><div class="member-account-settings-body">${renderMemberPush()}<section class="member-profile-settings"><div class="member-settings-heading"><span class="eyebrow">PROFIL</span><h3>Persönliche Angaben</h3></div><div class="avatar-actions"><label class="secondary avatar-upload">${c.avatarBusy?'Bild wird verarbeitet …':'Profilfoto auswählen'}<input id="profileAvatarInput" type="file" accept="image/*" ${c.avatarBusy?'disabled':''}></label>${p.avatar_url?`<button id="removeAvatarBtn" class="danger" type="button" ${c.avatarBusy?'disabled':''}>Foto entfernen</button>`:''}<small>iPhone-Fotos, JPEG, PNG oder WebP · wird auf 512 × 512 Pixel verkleinert · maximal 1 MB</small></div><p id="loginError" class="login-error">${esc(c.authError||'')}</p><p class="login-success ${c.authMessage?'':'hidden'}">${esc(c.authMessage||'')}</p><form id="memberProfileForm" class="profile-form"><label>Spitzname<input id="profileNickname" maxlength="30" value="${esc(p.nickname||'')}" placeholder="Öffentlicher Spielname" required></label><label>Vor- und Zuname<input id="profileDisplayName" maxlength="60" value="${esc(p.display_name||'')}" placeholder="z. B. Markus Mustermann" autocomplete="name" required></label><button class="primary" type="submit">${c.profileBusy?'Wird gespeichert …':'PROFIL SPEICHERN'}</button></form><p class="view-note">Der Spitzname wird bei Turnieren und Ranglisten angezeigt. Der vollständige Name bleibt im geschützten Profil.</p></section></div></details></section>`);return
   }
   const cloudTools=isFullAdmin()?`<h3>Online-Speicherung</h3><p class="view-note">${esc(summary)}</p><div class="cloud-actions"><button id="backupDownloadBtn" class="cloud-action-btn" type="button">Backup herunterladen</button><label class="cloud-action-btn backup-file">Backup einspielen<input id="backupImportInput" type="file" accept="application/json"></label><button id="uploadLocalBtn" class="cloud-action-btn" type="button">Lokale Daten in die Cloud übernehmen</button><button id="loadCloudBtn" class="cloud-action-btn" type="button">Cloud-Daten laden</button><button id="forceCloudBtn" class="cloud-action-btn danger-cloud" type="button">Cloud überschreiben</button></div>`:'';
-  replaceCloudPanelHtml(panel,`${renderStaffMemberIdentity()}${renderAdminPush()}${renderAdminAdvertising()}${renderAdminMembers()}${renderAccessStats()}${cloudTools}`);
+  replaceCloudPanelHtml(panel,renderStaffMemberIdentity());
+  if(clubPanel&&isFullAdmin())replaceCloudPanelHtml(clubPanel,`${renderAdminPush()}${renderAdminAdvertising()}${renderAdminMembers()}${renderAccessStats()}${cloudTools}<button id="openDartVisionLabBtn" class="secondary" type="button">DartVision-Labor öffnen</button>`);
 }
 async function handleBackupImport(file){
   if(!file||!isAdmin())return;
@@ -886,6 +910,7 @@ window.T20Cloud={
     finally{this.loginBusy=false;if(!failed)renderCloudPanel();if(!this.isAdmin&&$('#syncStatusText')?.textContent==='Wird angemeldet …')setSyncStatus('Nur Ansicht','view-only')}
   },
   async signOut(){
+    checkInDrafts.clear();
     if(this.pendingKeys.has('dartTournament')&&!this.isAdmin){alert('Abmeldung abgebrochen: Ein lokales Ergebnis wartet noch auf Übertragung.');return}
     if(this.isAdmin&&this.client){clearTimeout(this.syncTimer);await this.syncAll();if(this.pendingSync){alert('Abmeldung abgebrochen: Die letzten Änderungen konnten noch nicht in der Cloud gespeichert werden. Bitte prüfe die Internetverbindung und versuche es erneut.');return}}
     try{await this.stopPresence();if(this.client)await this.client.auth.signOut()}catch(e){console.warn('Abmeldung fehlgeschlagen',e)}
@@ -2065,6 +2090,7 @@ async function loadTournamentRegistrations(){
     if(countError)throw countError;if(rowError)throw rowError;tournamentRegistrationCounts=Object.fromEntries((counts||[]).map(item=>[item.event_key,+item.registration_count||0]));tournamentRegistrations=rows||[];
     if(!$('#publicHomeSection')?.classList.contains('hidden'))renderPublicHome({refreshRegistrations:false});
     if(isAdmin()&&!$('#authSection')?.classList.contains('hidden'))renderCloudPanel();
+    if(isAdmin()&&!$('#dashboardSection')?.classList.contains('hidden'))renderDashboardCheckIn();
     if(isAdmin()&&!$('#tournamentManagementPanel')?.classList.contains('hidden'))renderTournamentManagement();
   }catch(error){console.warn('Teilnahmeanmeldungen konnten nicht geladen werden:',error)}finally{registrationsLoading=false}
 }
@@ -2079,9 +2105,12 @@ async function changeTournamentRegistration(eventKey,action){
 }
 function transferAdminCheckInToTournament(){
   if(!isAdmin())return;const event=upcomingAdminEvents().find(item=>registrationEventKey(item)===adminCheckInEventKey);if(!event)return;
-  const data=checkInData(event),profiles=new Map((T20Cloud.adminProfiles||[]).map(profile=>[profile.id,profile])),members=data.ids.map(id=>profiles.get(id)).filter(Boolean).map(profile=>({id:profile.id,name:(profile.nickname||profile.display_name||'').trim()})).filter(item=>item.name),unique=new Map(members.map(item=>[item.name.toLowerCase(),item])),players=[...unique.values()];
+  const players=checkInPlayers(event);
+  if(!players.length)return;
+  if(new Set(players.map(item=>normalizedPlayerName(item.name))).size!==players.length){alert('Zwei Anwesende haben denselben Spielnamen. Bitte unterscheide die Namen vor der Übernahme.');return}
   const targetCompetition=['men','women'].includes(event.competition)?event.competition:(state.activeCompetition||'men');ensureTournamentDayState();const targetState=targetCompetition===state.activeCompetition?competitionSnapshot(state):competitionSnapshot(state.competitions?.[targetCompetition]||emptyCompetition());
-  if((targetState.started||targetState.players?.length||targetState.matches?.length)&&!confirm(`Der vorbereitete Bewerb „${competitionLabel(targetCompetition)}“ wird durch den Check-in ersetzt. Fortfahren?`))return;
+  if(competitionIsLive(targetState)){alert('In diesem Bewerb läuft bereits ein Turnier. Bitte zuerst fortsetzen oder beenden.');return}
+  if((targetState.players?.length||targetState.matches?.length)&&!confirm(`Der vorbereitete Bewerb „${competitionLabel(targetCompetition)}“ wird durch den Check-in ersetzt. Fortfahren?`))return;
   syncActiveCompetition();state.activeCompetition=targetCompetition;loadActiveCompetition();
   const scheduledSeason=seasonStore.seasons.find(season=>String(season.id)===String(event.seasonId||''))||seasonForScheduledEvent(event.id),eventName=event.eventName||event.name||'Dartturnier';
   for(const key of COMPETITION_KEYS)delete state[key];Object.assign(state,emptyCompetition(),{players:players.map(item=>item.name),playerProfileIds:Object.fromEntries(players.filter(item=>item.id).map(item=>[item.name,item.id])),scheduledEventId:event.id||'',scheduledSeasonId:scheduledSeason?.id||'',scheduledStandalone:!!event.standalone||!event.seasonId,scheduledCompetition:event.competition||targetCompetition,scheduledViaTournamentManagement:true,settings:{eventName,competition:targetCompetition}});state.eventName=eventName;syncActiveCompetition();save();
@@ -2689,6 +2718,7 @@ function renderNavigation(){
 }
 function renderDashboard(){
   if(!$('#dashboardCards')||!$('#dashboardPanel'))return;
+  renderDashboardCheckIn();
   const season=selectedSeason(),upcoming=upcomingAdminEvents(),next=upcoming[0],profiles=T20Cloud.adminProfiles||[],openRequests=(T20Cloud.membershipApplications||[]).filter(item=>item.status==='new').length,history=loadTournamentHistory().filter(item=>!item.planned).slice(-4).reverse();
   const cards=[
     ['📅','Nächstes Turnier',next?`${next.name||next.eventName||'Spieltag'} · ${publicDate(next.date)}`:'Noch kein Termin'],
@@ -2700,7 +2730,7 @@ function renderDashboard(){
   $('#dashboardPanel').innerHTML=`<section><div><span>AKTUELLE AKTIVITÄTEN</span><h2>Zuletzt im Verein</h2></div>${history.length?`<div class="internal-activity-list">${history.map(item=>`<article><span>🏆</span><div><b>${esc(item.name||item.eventName||'Turnier')} abgeschlossen</b><small>${esc(publicDate(item.date))}${item.winner?` · Sieger: ${esc(tournamentPlayerName(item,item.winner))}`:''}</small></div></article>`).join('')}</div>`:'<p class="view-note">Noch keine abgeschlossenen Turniere vorhanden.</p>'}</section>`;
 }
 function showHome(updateUrl=true){setShellMode('public');hideMainSections();$('#publicHomeSection')?.classList.remove('hidden');renderPublicHome();renderNavigation();if(updateUrl)updateAppUrl('start')}
-function showDashboard(updateUrl=true){if(!isAdmin()){showLogin(updateUrl);return}setShellMode('internal');hideMainSections();$('#dashboardSection')?.classList.remove('hidden');renderDashboard();renderNavigation();if(updateUrl)updateAppUrl('verwaltung')}
+function showDashboard(updateUrl=true){if(!isAdmin()){showLogin(updateUrl);return}setShellMode('internal');hideMainSections();$('#dashboardSection')?.classList.remove('hidden');renderDashboard();renderNavigation();void loadTournamentRegistrations();if(updateUrl)updateAppUrl('verwaltung')}
 function memberPreviewModel(){
   const profile=T20Cloud.profile||{},nickname=(profile.nickname||'').trim(),userId=T20Cloud.user?.id||'',seasons=[...(seasonStore.seasons||[])].sort((a,b)=>Number(!!a.archived)-Number(!!b.archived)||(b.startDate||'').localeCompare(a.startDate||''));
   let selected=null;
@@ -2749,7 +2779,7 @@ function openLiveQr(){
   document.body.insertAdjacentHTML('beforeend',`<div id="liveQrOverlay" class="live-qr-overlay" role="dialog" aria-modal="true" aria-labelledby="liveQrTitle"><section class="live-qr-dialog"><button id="closeLiveQrBtn" class="live-qr-close" type="button" aria-label="QR-Code schließen">×</button><span class="eyebrow">ZUSCHAUER-LINK</span><h2 id="liveQrTitle">Live-Spielplan öffnen</h2><p>QR-Code scannen und den Spielplan ohne Anmeldung ansehen.</p><div class="live-qr-switch"><button class="secondary" type="button" data-live-qr-competition="men">Herren</button><button class="secondary" type="button" data-live-qr-competition="women">Damen</button></div><div id="liveQrCode" class="live-qr-code"></div><a id="liveQrLink" class="live-qr-link" href="#" target="_blank" rel="noopener"></a><button id="copyLiveQrLinkBtn" class="primary" type="button">LINK KOPIEREN <span>⧉</span></button></section></div>`);renderLiveQrCode(state.activeCompetition||'men');
 }
 function showLogin(updateUrl=true){setShellMode(isAdmin()?'internal':'public');hideMainSections();$('#authSection')?.classList.remove('hidden');renderCloudPanel();renderNavigation();if(updateUrl)updateAppUrl('konto')}
-function showSettings(updateUrl=true){if(!isFullAdmin()){showLogin(updateUrl);return}setShellMode('internal');hideMainSections();$('#settingsSection').classList.remove('hidden');renderSettingsForm();renderNavigation();if(updateUrl)updateAppUrl('einstellungen')}
+function showSettings(updateUrl=true){if(!isFullAdmin()){showLogin(updateUrl);return}setShellMode('internal');hideMainSections();$('#settingsSection').classList.remove('hidden');renderCloudPanel();renderSettingsForm();renderNavigation();if(updateUrl)updateAppUrl('einstellungen')}
 function emptyDartVisionBoard(){return{started:false,playerA:'Spieler 1',playerB:'Spieler 2',startScore:501,bestOf:3,scores:[501,501],legs:[0,0],activePlayer:0,winner:'',history:[],updatedAt:''}}
 function loadDartVisionLab(){
   const parsed=safeJsonParse(localStorage.getItem(DARTVISION_LAB_KEY),{}),stored=parsed&&typeof parsed==='object'?parsed:{},boards={};
@@ -2993,14 +3023,17 @@ document.addEventListener('click',e=>{
 $('#menuToggle')?.addEventListener('click',e=>{e.stopPropagation();const hero=$('.hero'),open=!hero.classList.contains('nav-open');hero.classList.toggle('nav-open',open);e.currentTarget.setAttribute('aria-expanded',String(open))});
 document.addEventListener('click',e=>{if(!e.target.closest('.hero'))closeMenu()});
 $('.main-actions')?.addEventListener('click',e=>{if(e.target.closest('button'))closeMenu()});
-$('#cloudAdminPanel').addEventListener('submit',e=>{
+for(const accountPanel of [$('#cloudAdminPanel'),$('#clubAdminPanel')]){
+accountPanel.addEventListener('submit',e=>{
   e.preventDefault();
+  if(accountPanel.id==='clubAdminPanel'&&!isFullAdmin())return;
   if(e.target.id==='memberLoginForm')T20Cloud.sendLoginCode($('#memberEmail').value.trim());
   if(e.target.id==='memberCodeForm')T20Cloud.verifyLoginCode($('#memberOtpCode').value);
   if(e.target.id==='memberProfileForm')T20Cloud.saveProfile($('#profileDisplayName').value,$('#profileNickname').value);
   if(e.target.id==='adminPushForm')PushNotifications.send($('#pushTitle').value,$('#pushBody').value,$('#pushUrl').value);
 });
-$('#cloudAdminPanel').addEventListener('click',e=>{
+accountPanel.addEventListener('click',e=>{
+  if(accountPanel.id==='clubAdminPanel'&&!isFullAdmin())return;
   if(e.target.closest('#openPushScheduleBtn')){openPushSchedule();return}
   if(e.target.id==='enterLocalAdminPreviewBtn'){T20Cloud.startLocalAdminPreview();return}
   const memberProfile=e.target.closest('[data-member-profile]');if(memberProfile){showPlayerProfile(memberProfile.dataset.memberProfile);return}
@@ -3026,8 +3059,36 @@ $('#cloudAdminPanel').addEventListener('click',e=>{
   if(e.target.id==='loadCloudBtn')T20Cloud.loadCloudConfirmed();
   if(e.target.id==='forceCloudBtn'){if(confirm('Lokale Daten wirklich in der Cloud überschreiben?'))T20Cloud.syncAll({force:true,all:true})}
 });
+}
+const dashboardCheckIn=$('#dashboardCheckIn');
+const selectedCheckInEvent=()=>isAdmin()?upcomingAdminEvents().find(event=>registrationEventKey(event)===adminCheckInEventKey):null;
+dashboardCheckIn.addEventListener('change',e=>{
+  if(!isAdmin())return;
+  if(e.target.matches('[data-dashboard-checkin-event]')){adminCheckInEventKey=e.target.value;renderDashboardCheckIn();dashboardCheckIn.querySelector('select')?.focus();return}
+  const event=selectedCheckInEvent();if(!event||!e.target.matches('[data-checkin-person]'))return;
+  const {draft}=checkInData(event),id=e.target.dataset.checkinPerson;
+  if(e.target.checked)draft.present.add(id);else draft.present.delete(id);
+  const count=checkInPlayers(event).length,button=dashboardCheckIn.querySelector('[data-checkin-transfer]');
+  button.disabled=!count;button.textContent=`${count} Anwesende übernehmen →`;
+});
+dashboardCheckIn.addEventListener('submit',e=>{
+  if(!e.target.matches('[data-checkin-guest-form]'))return;
+  e.preventDefault();
+  const event=selectedCheckInEvent();if(!event)return;
+  const input=e.target.elements.namedItem('guest'),name=input.value.trim();
+  if(!name)return;
+  const {people,draft}=checkInData(event);
+  if([...people.map(p=>p.name),...draft.guests].some(n=>normalizedPlayerName(n)===normalizedPlayerName(name))){alert('Dieser Spielname ist bereits vorhanden. Wähle die Person aus der Liste oder verwende einen eindeutigen Gastnamen.');return}
+  draft.guests.push(name);renderDashboardCheckIn();dashboardCheckIn.querySelector('[name="guest"]')?.focus();
+});
+dashboardCheckIn.addEventListener('click',e=>{
+  const event=selectedCheckInEvent();if(!event)return;
+  if(e.target.closest('[data-checkin-transfer]')){transferAdminCheckInToTournament();return}
+  const remove=e.target.closest('[data-checkin-remove]');if(!remove)return;
+  checkInData(event).draft.guests.splice(Number(remove.dataset.checkinRemove),1);renderDashboardCheckIn();dashboardCheckIn.querySelector('[name="guest"]')?.focus();
+});
 $('#tournamentManagementPanel')?.addEventListener('click',event=>{
-  const checkIn=event.target.closest('[data-admin-checkin]');if(checkIn){adminCheckInEventKey=checkIn.dataset.adminCheckin;renderTournamentManagement();return}
+  const checkIn=event.target.closest('[data-admin-checkin]');if(checkIn){adminCheckInEventKey=checkIn.dataset.adminCheckin;showDashboard();return}
   if(event.target.closest('[data-checkin-close]')){adminCheckInEventKey='';renderTournamentManagement();return}
   if(event.target.closest('[data-checkin-transfer]')){transferAdminCheckInToTournament();return}
   const remove=event.target.closest('[data-remove-member]');if(remove){removeSeasonMember(remove.dataset.removeMember);renderAdminMemberAssignment();return}
@@ -3035,7 +3096,9 @@ $('#tournamentManagementPanel')?.addEventListener('click',event=>{
 });
 $('#tournamentManagementPanel')?.addEventListener('submit',event=>{event.preventDefault();if(event.target.id==='publicScheduleForm'){createPublicSchedule();return}if(event.target.id==='memberForm'){addSeasonMember(event.target.querySelector('#memberName')?.value||'');renderAdminMemberAssignment()}});
 $('#tournamentManagementPanel')?.addEventListener('change',event=>{if(event.target.id!=='adminMemberSeasonSelect')return;selectedSeasonId=event.target.value;persistSelectedSeason();renderAdminMemberAssignment()});
-$('#cloudAdminPanel').addEventListener('change',event=>{
+$('#clubAdminPanel').addEventListener('change',event=>{
+  if(!isFullAdmin())return;
+  if(event.target.id==='backupImportInput'){void handleBackupImport(event.target.files?.[0]);return}
   if(event.target.id==='globalPushToggle'){setGlobalPushEnabled(event.target.checked);return}
   if(event.target.matches('input[data-automatic-push]')){void setAutomaticPush(event.target.dataset.automaticPush,event.target.checked);return}
   if(event.target.id==='tyrolDartsAdToggle'){setTyrolDartsAdEnabled(event.target.checked);return}
@@ -3109,7 +3172,7 @@ $('#shopAdminPanel')?.addEventListener('click',event=>{
 });
 $('#shopAdminImageInput')?.addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;const input=event.target;input.disabled=true;try{shopAdminImage=await prepareShopImage(file);$('#shopAdminImagePreview').innerHTML=`<img src="${esc(shopAdminImage)}" alt="Produktbild-Vorschau">`}catch(error){alert(`Bild konnte nicht verarbeitet werden: ${error?.message||'Unbekannter Fehler'}`)}finally{input.disabled=false;input.value=''}});
 $('#showLoginBtn').addEventListener('click',()=>{if(isAdmin()&&currentShellMode==='public')showDashboard();else showLogin()});
-$('#closeDartVisionLabBtn')?.addEventListener('click',()=>showLogin());
+$('#closeDartVisionLabBtn')?.addEventListener('click',()=>showSettings());
 $('#dartVisionLabSection')?.addEventListener('submit',event=>{event.preventDefault();if(event.target.id==='dartVisionSetupForm'){startDartVisionTest();return}if(event.target.id==='dartVisionThrowForm'){const input=$('#dartVisionThrowScore'),score=Number(input?.value);if(!enterDartVisionThrow(score))alert('Bitte eine ganze Zahl zwischen 0 und 180 eingeben.')}});
 $('#dartVisionLabSection')?.addEventListener('click',event=>{const board=event.target.closest('[data-dartvision-board]');if(board){dartVisionLab.activeBoard=+board.dataset.dartvisionBoard;saveDartVisionLab();renderDartVisionLab();return}if(event.target.closest('[data-dartvision-undo]')){undoDartVisionThrow();return}if(event.target.closest('[data-dartvision-reset]')){resetDartVisionBoard();return}if(event.target.closest('[data-dartvision-new]'))resetDartVisionBoard()});
 window.addEventListener('popstate',applyAppRoute);
