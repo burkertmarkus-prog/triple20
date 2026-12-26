@@ -1,4 +1,4 @@
-const CACHE_VERSION='triple20-shell-20261223-164';
+const CACHE_VERSION='triple20-shell-20261226-165';
 const DATA_CACHE='triple20-data-20261220-163';
 const APP_SHELL=[
   './','./index.html','./styles.css','./double-ko.js','./app.js','./pwa.js','./tippspiel.js','./manifest.webmanifest','./shop-products.json','./brand-assets/tyroldarts-logo-white.png','./brand-assets/dca-social-share.png',
