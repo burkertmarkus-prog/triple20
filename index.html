@@ -45,6 +45,7 @@
   }
   </script>
   <link rel="stylesheet" href="styles.css?v=20261121-103">
+  <style>#publicFeatureStory .public-feature-copy > :is(h1,p){white-space:pre-line;overflow-wrap:anywhere}</style>
 </head>
 <body>
   <header id="siteHeader" class="hero public-site-header">
@@ -255,7 +256,7 @@
               <button id="toggleHomeNewsArchiveBtn" class="secondary" type="button">Archivieren</button>
               <div class="grid">
                 <label>Kleine Überschrift<input id="homeNewsEyebrow" maxlength="30" placeholder="DCA NEWS"></label>
-                <label>Hauptüberschrift optional<input id="homeNewsTitle" maxlength="80" placeholder="Leer = automatisch"></label>
+                <label>Hauptüberschrift optional<textarea id="homeNewsTitle" rows="2" maxlength="80" placeholder="Leer = automatisch"></textarea></label>
               </div>
               <label>Text optional<textarea id="homeNewsText" rows="3" maxlength="240" placeholder="Leer = automatisch"></textarea></label>
               <div class="grid"><label>News-Button<select id="homeNewsButtonTarget"><option value="results">Ergebnisse</option><option value="tips">Zum Tippspiel</option><option value="off">Kein Button</option></select></label><label>Profilanzeige<select id="homeNewsProfileMode"><option value="auto">Automatisch</option><option value="selected">Ausgewählte Mitglieder</option><option value="off">Aus</option></select></label></div>
@@ -400,7 +401,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="double-ko.js?v=20261005-52"></script>
   <script src="app.js?v=20261226-165"></script>
-  <script src="pwa.js?v=20261226-165"></script>
+  <script src="pwa.js?v=20261228-166"></script>
   <script src="tippspiel.js?v=20261223-164"></script>
   <style>
     #dashboardCheckIn .checkin-people {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.25rem .75rem;margin:.5rem 0}
