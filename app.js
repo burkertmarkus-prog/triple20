@@ -190,13 +190,7 @@ function withTimeout(promise,ms,message){return Promise.race([promise,new Promis
 function loadScript(src){return new Promise((resolve,reject)=>{const existing=[...document.scripts].find(s=>s.src===src&&s.dataset.loaded==='1');if(existing){resolve();return}const s=document.createElement('script');s.src=src;s.async=true;s.dataset.dynamic='1';s.onload=()=>{s.dataset.loaded='1';resolve()};s.onerror=()=>reject(new Error(`Bibliothek konnte nicht geladen werden: ${src}`));document.head.appendChild(s)})}
 async function ensureSupabaseLibrary(){
   if(window.supabase?.createClient)return;
-  const sources=['https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2','https://unpkg.com/@supabase/supabase-js@2'];
-  let lastError=null;
-  for(const src of sources){
-    try{await withTimeout(loadScript(`${src}?t20=${Date.now()}`),8000,'Supabase-Bibliothek lädt zu lange.');if(window.supabase?.createClient)return}
-    catch(e){lastError=e}
-  }
-  throw lastError||new Error('Die Supabase-Bibliothek konnte nicht geladen werden.');
+  throw new Error('Die mitgelieferte Supabase-Bibliothek konnte nicht geladen werden.');
 }
 function safeJsonParse(value,fallback=null){try{return JSON.parse(value)}catch{return fallback}}
 function localValueForKey(key){const raw=localStorage.getItem(key);if(raw===null)return null;if(key==='tripleTwentySelectedSeason')return raw;return safeJsonParse(raw,raw)}
@@ -678,13 +672,14 @@ window.T20Cloud={
     return current.finally(()=>{if(this.sessionProcessingPromise===current)this.sessionProcessingPromise=null});
   },
   async processSession(session,{loadCloud=false}={}){
+    const sameSyncedUser=this.online&&!!session?.user&&session.user.id===this.cloudReadCache?.userId;
     this.authBusy=true;
     try{
       if(!session&&this.presenceChannel)await this.stopPresence();
-      this.session=session;this.user=session?.user||null;this.authResolved=true;this.isAdmin=false;this.role=this.user?'member':'guest';this.memberRoles={};this.profile=null;this.avatarSignedUrl='';
+      this.session=session;this.user=session?.user||null;this.authResolved=true;this.isAdmin=false;this.role=this.user?'member':'guest';this.memberRoles={};this.adminProfiles=[];this.adminProfileAvatars={};this.profile=null;this.avatarSignedUrl='';
       if(this.user){
         this.authMessage=this.authRedirectPending?'Anmeldung erfolgreich. Dein Profil wird geladen …':'';
-        renderReadonlyMode();renderCloudPanel();setSyncStatus('Anmeldung bestätigt …','saving');
+        renderReadonlyMode();renderCloudPanel();if(!sameSyncedUser)setSyncStatus('Anmeldung bestätigt …','saving');
         if(this.authRedirectPending){this.authRedirectPending=false;cleanAuthRedirectUrl();showLogin();renderCloudPanel()}
       }
       if(this.user){this.role=await this.loadOwnRole(this.user.id);this.isAdmin=['tournament_manager','admin'].includes(this.role)}
@@ -697,19 +692,27 @@ window.T20Cloud={
       if(this.user&&!this.isAdmin&&state.guestLocal){Object.keys(state).forEach(key=>delete state[key]);Object.assign(state,{players:[],playerProfileIds:{},started:false,matches:[],settings:{}});localStorage.removeItem('dartTournament');localStorage.removeItem('triple20_pending_sync');this.pendingSync=false}
       if(this.user&&!this.isAdmin)this.tournamentViewMode='live';
       if(this.isAdmin&&localStorage.getItem('triple20_identity_pending')==='1'){this.pendingSync=true;localStorage.setItem('triple20_pending_sync','1');localStorage.removeItem('triple20_identity_pending')}
-      if(this.user&&this.isAdmin)try{await this.loadAdminProfiles();if(isFullAdmin())await this.loadMemberRoles();else this.memberRoles={[this.user.id]:this.role}}catch(error){console.warn('Mitgliederprofile oder Rollen konnten nach der Anmeldung nicht geladen werden:',error)}
-      if(isFullAdmin())this.loadAppAnalyticsStats().catch(error=>console.warn('Nutzungsstatistik konnte nicht geladen werden:',error));
-      if(this.user)try{await loadTournamentRegistrations()}catch(error){console.warn('Turnieranmeldungen konnten nach der Anmeldung nicht geladen werden:',error)}
+      if(this.user&&this.isAdmin)this.memberRoles={[this.user.id]:this.role};
       if(this.user)try{this.profile=await this.loadProfile()}catch(error){console.warn('Profil konnte nach der Anmeldung nicht geladen werden:',error);this.profile={id:this.user.id,display_name:'',nickname:'',avatar_url:null};this.authError='Du bist angemeldet, aber dein Profil konnte noch nicht geladen werden. Bitte aktualisiere die Seite.'}
       if(this.user){this.startPresence();this.startLastSeenTracking()}
       renderReadonlyMode();renderCloudPanel();
       if(this.user)PushNotifications.refresh().catch(error=>console.warn('Push-Status konnte nicht geprüft werden:',error));
       if(!$('#setupSection')?.classList.contains('hidden')||!$('#tournamentSection')?.classList.contains('hidden'))showTournament();
+      if(this.user)setTimeout(()=>this.loadSessionExtras(session),0);
       if(this.user&&!this.isAdmin){this.authMessage='';setSyncStatus('Angemeldet – Mitglied','view-only');renderCloudPanel();return}
-      setSyncStatus(this.isAdmin?'Online – aktuell':'Nur Ansicht',this.isAdmin?'online':'view-only');
+      if(!this.isAdmin)setSyncStatus('Nur Ansicht','view-only');
+      else if(!sameSyncedUser)setSyncStatus('Online-Daten werden abgeglichen …','saving');
       if(loadCloud)await this.loadCloud({initial:true});
     }catch(e){console.warn('Session-Verarbeitung fehlgeschlagen',e);this.session=null;this.user=null;this.isAdmin=false;renderReadonlyMode();renderCloudPanel();setSyncStatus('Nur Ansicht','view-only');setLoginError('Anmeldung konnte nicht vollständig geprüft werden. Bitte später erneut versuchen.')}
     finally{this.authBusy=false}
+  },
+  async loadSessionExtras(session){
+    if(!session||this.session!==session)return;
+    const tasks=[loadTournamentRegistrations()];
+    if(this.isAdmin)tasks.push(this.loadAdminProfiles());
+    if(isFullAdmin())tasks.push(this.loadMemberRoles(),this.loadAppAnalyticsStats());
+    for(const result of await Promise.allSettled(tasks))if(result.status==='rejected')console.warn('Zusatzdaten konnten nicht geladen werden:',result.reason);
+    if(this.session===session)renderCloudPanel();
   },
   async startPresence(){
     if(!this.client||!this.user)return;
@@ -755,20 +758,24 @@ window.T20Cloud={
   },
   async loadAdminProfiles(){
     if(!this.isAdmin||!this.user)return[];
+    const session=this.session;
     const client=requireSupabaseClient(),{data,error}=await client.from('triple20_profiles').select('id,display_name,nickname,avatar_url,created_at,last_seen_at').order('nickname',{ascending:true,nullsFirst:false});
     if(error)throw error;
-    this.adminProfiles=data||[];this.adminProfileAvatars={};
-    await Promise.all(this.adminProfiles.filter(profile=>profile.avatar_url).map(async profile=>{
+    if(this.session!==session||!this.isAdmin)return[];
+    const profiles=data||[],avatars={};this.adminProfiles=profiles;this.adminProfileAvatars=avatars;
+    await Promise.all(profiles.filter(profile=>profile.avatar_url).map(async profile=>{
       const {data:signed,error:signedError}=await client.storage.from('triple20-avatars').createSignedUrl(profile.avatar_url,3600);
-      if(!signedError&&signed?.signedUrl)this.adminProfileAvatars[profile.id]=signed.signedUrl;
+      if(!signedError&&signed?.signedUrl)avatars[profile.id]=signed.signedUrl;
     }));
+    if(this.session!==session||!this.isAdmin)return[];
     renderMemberSuggestions();renderRegisteredPlayerChoices();
     return this.adminProfiles;
   },
   async loadMemberRoles(){
     if(!this.isAdmin)return{};
-    try{const client=requireSupabaseClient(),{data,error}=await client.rpc('triple20_list_member_roles');if(error)throw error;this.memberRoles=Object.fromEntries((data||[]).map(item=>[item.user_id,item.role]));if(this.user)this.memberRoles[this.user.id]=this.role;return this.memberRoles}
-    catch(error){console.warn('Mitgliederrollen konnten noch nicht geladen werden:',error);this.memberRoles=this.user?{[this.user.id]:this.role}:{};return this.memberRoles}
+    const session=this.session;
+    try{const client=requireSupabaseClient(),{data,error}=await client.rpc('triple20_list_member_roles');if(error)throw error;if(this.session!==session)return{};this.memberRoles=Object.fromEntries((data||[]).map(item=>[item.user_id,item.role]));if(this.user)this.memberRoles[this.user.id]=this.role;return this.memberRoles}
+    catch(error){console.warn('Mitgliederrollen konnten noch nicht geladen werden:',error);if(this.session!==session)return{};this.memberRoles=this.user?{[this.user.id]:this.role}:{};return this.memberRoles}
   },
   async setMemberRole(userId,role){
     if(!isFullAdmin()||!userId||userId===this.user?.id)return;
@@ -871,7 +878,7 @@ window.T20Cloud={
   async verifyLoginCode(token){
     if(this.otpVerifyBusy||!this.otpEmail)return;const cleanToken=String(token||'').replace(/\D/g,'');if(cleanToken.length!==8){this.authError='Bitte den vollständigen achtstelligen Code eingeben.';this.authMessage='';renderCloudPanel();return}
     this.otpVerifyBusy=true;this.authError='';this.authMessage='Code wird geprüft …';renderCloudPanel();
-    try{if(!this.ready||!this.client)await this.init();const {data,error}=await withTimeout(this.client.auth.verifyOtp({email:this.otpEmail,token:cleanToken,type:'email'}),15000,'Die Prüfung dauert zu lange. Bitte erneut versuchen.');if(error)throw error;if(!data?.session)throw new Error('Keine gültige Anmeldung erhalten.');this.otpEmail='';this.authMessage='Anmeldung erfolgreich.';await this.setSession(data.session)}
+    try{if(!this.ready||!this.client)await this.init();const {data,error}=await withTimeout(this.client.auth.verifyOtp({email:this.otpEmail,token:cleanToken,type:'email'}),15000,'Die Prüfung dauert zu lange. Bitte erneut versuchen.');if(error)throw error;if(!data?.session)throw new Error('Keine gültige Anmeldung erhalten.');this.otpEmail='';this.authMessage='Anmeldung erfolgreich.';await this.setSession(data.session);await this.loadCloud({initial:true})}
     catch(error){console.error('Anmeldecode prüfen fehlgeschlagen:',error);this.authMessage='';this.authError=`Code ungültig oder abgelaufen: ${error?.message||'Bitte einen neuen Code anfordern.'}`}
     finally{this.otpVerifyBusy=false;renderCloudPanel()}
   },
