@@ -131,16 +131,18 @@
   const content=add(dialog,'div');
   let eventId='',generation=0;
   const lastSession=new Map();
-  function sortWmDec23Matches(matches){
+  function sortWmSessionMatches(matches){
     // Keep the database deadlines and match IDs; only order the cards within each session.
     const orders=new Map([
-      [Date.parse('2026-12-23T13:30:00+01:00'),['Niko Springer','Ryan Joyce','Raymond Smith','Luke Woodhouse']],
-      [Date.parse('2026-12-23T20:00:00+01:00'),['Wessel Nijman','Ryan Searle','Michael van Gerwen','Damon Heta']]
+      [Date.parse('2026-12-23T13:30:00+01:00'),[2,['Niko Springer','Ryan Joyce','Raymond Smith','Luke Woodhouse']]],
+      [Date.parse('2026-12-23T20:00:00+01:00'),[2,['Wessel Nijman','Ryan Searle','Michael van Gerwen','Damon Heta']]],
+      [Date.parse('2026-12-30T13:30:00+01:00'),[4,['Alan Soutar','Andrew Gilding','Daryl Gurney']]],
+      [Date.parse('2026-12-30T20:00:00+01:00'),[4,['Ross Smith','Luke Humphries','Ryan Joyce']]]
     ]);
-    for(const [deadline,order] of orders){
+    for(const [deadline,[round,order]] of orders){
       const indices=[];
       matches.forEach((match,index)=>{
-        if(match.round_no===2&&Date.parse(match.closes_at)===deadline&&order.includes(match.player_a))indices.push(index);
+        if(match.round_no===round&&Date.parse(match.closes_at)===deadline&&order.includes(match.player_a))indices.push(index);
       });
       const sorted=indices.map(index=>matches[index]).sort((a,b)=>order.indexOf(a.player_a)-order.indexOf(b.player_a));
       indices.forEach((index,i)=>{matches[index]=sorted[i]});
@@ -159,7 +161,7 @@
     if(events.length>1)select(content,'Turnier',events.map(e=>[e.id,e.title]),eventId).onchange=e=>{if(!canLeave()){e.target.value=eventId;return;}eventId=e.target.value;void refresh();};
     else add(content,'p',event.title);
     const matches=await run(client.from('t20_tip_matches').select('*').eq('event_id',eventId).order('closes_at').order('id'));
-    if(eventId==='pdc-wm-2027')sortWmDec23Matches(matches);
+    if(eventId==='pdc-wm-2027')sortWmSessionMatches(matches);
     const [mine,bonus,ranking]=await Promise.all([
       matches.length?run(client.from('t20_tips').select('match_id,sets_a,sets_b').eq('user_id',uid).in('match_id',matches.map(m=>m.id))):[],
       run(client.from('t20_tip_bonus').select('semifinalists,champion').eq('event_id',event.id).eq('user_id',uid).maybeSingle()),
