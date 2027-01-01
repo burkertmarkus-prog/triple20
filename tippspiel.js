@@ -137,7 +137,9 @@
       [Date.parse('2026-12-23T13:30:00+01:00'),[2,['Niko Springer','Ryan Joyce','Raymond Smith','Luke Woodhouse']]],
       [Date.parse('2026-12-23T20:00:00+01:00'),[2,['Wessel Nijman','Ryan Searle','Michael van Gerwen','Damon Heta']]],
       [Date.parse('2026-12-30T13:30:00+01:00'),[4,['Alan Soutar','Andrew Gilding','Daryl Gurney']]],
-      [Date.parse('2026-12-30T20:00:00+01:00'),[4,['Ross Smith','Luke Humphries','Ryan Joyce']]]
+      [Date.parse('2026-12-30T20:00:00+01:00'),[4,['Ross Smith','Luke Humphries','Ryan Joyce']]],
+      [Date.parse('2027-01-01T13:30:00+01:00'),[5,['Alan Soutar','Gary Anderson']]],
+      [Date.parse('2027-01-01T20:00:00+01:00'),[5,['Luke Humphries','Luke Littler']]]
     ]);
     for(const [deadline,[round,order]] of orders){
       const indices=[];
