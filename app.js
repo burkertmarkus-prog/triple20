@@ -482,6 +482,9 @@ function tournamentScheduleFormHtml(){
   return `<details class="public-admin-schedule tournament-schedule-create card slim-card"><summary><span><b>Neues Turnier ankündigen</b><small>Termin, Bewerb und optionale Wertung festlegen</small></span><i aria-hidden="true">⌄</i></summary><div class="tournament-schedule-create-body"><div><span class="eyebrow">TURNIERLEITUNG</span><h3>Turnier ankündigen</h3><p>Der Termin erscheint sofort im öffentlichen Zuschauerbereich.</p></div><form id="publicScheduleForm"><label>Datum<input id="publicScheduleDate" type="date" required></label><label>Startzeit<input id="publicScheduleTime" type="time" value="19:00" required></label><label>Bezeichnung<input id="publicScheduleName" maxlength="60" placeholder="z. B. Dienstagsturnier" required></label><label>Bewerb<select id="publicScheduleCompetition"><option value="men">Herren</option><option value="women">Damen</option><option value="open">Offen</option></select></label><label>Wertung (optional)<select id="publicScheduleSeason"></select></label><button class="primary" type="submit">TURNIER ANKÜNDIGEN <span>→</span></button><p id="publicScheduleStatus" class="public-schedule-status hidden" role="status" aria-live="assertive"></p></form></div></details>`;
 }
 function prepareTournamentScheduleForm(){
+  const form=$('#publicScheduleForm');if(form&&!$('#publicScheduleMerit')){
+    const label=document.createElement('label'),check=document.createElement('input');check.type='checkbox';check.id='publicScheduleMerit';label.append(check,' DCA Order of Merit · Wertungs-Einzelturnier');form.querySelector('button[type="submit"]').before(label);
+  }
   const select=$('#publicScheduleSeason');if(select)select.innerHTML='<option value="">Keine Wertung – eigenständiges Turnier</option>'+sortedSeasons().map(season=>`<option value="${esc(season.id)}">${esc(season.name)}${season.archived?' · Archiv':''}</option>`).join('');
   const date=$('#publicScheduleDate');if(date&&!date.value)date.value=todayIso();
 }
@@ -672,6 +675,7 @@ window.T20Cloud={
     return current.finally(()=>{if(this.sessionProcessingPromise===current)this.sessionProcessingPromise=null});
   },
   async processSession(session,{loadCloud=false}={}){
+    if(session?.user?.id!==this.user?.id){const panel=$('#tdsvPrivatePanel');panel?.replaceChildren();if(panel)panel.hidden=true}
     const sameSyncedUser=this.online&&!!session?.user&&session.user.id===this.cloudReadCache?.userId;
     this.authBusy=true;
     try{
@@ -1778,7 +1782,8 @@ function buildCurrentTournamentRecord(){
   const playerProfileIds=Object.fromEntries(state.players.map(name=>[name,state.playerProfileIds?.[name]||memberIdForName(name)]).filter(([,id])=>id));
   const results=state.players.map(name=>{const wins=tournamentWins(name,state.matches),losses=tournamentLosses(name,state.matches),byes=tournamentByes(name,state.matches),row=rows.find(r=>r.name===name)||{},profileId=playerProfileIds[name]||'',auto=aggregateAutodartsStats(name);return{name,profileId,wins,losses,byes,rank:rankByName.get(name)||0,legsFor:row.lf||0,legsAgainst:row.la||0,points:pointsForWins(wins,pointSystem)+byes,max180:stats[name]?.max180??auto.max180,checkout:stats[name]?.checkout??auto.highestFinish,average:auto.average,first9:auto.first9,checkoutRate:auto.checkoutRate,until170:auto.until170,darts:auto.darts,statMatches:auto.matches}});
   const eventName=competitionEventName(),storedCompetition=state.scheduledCompetition||state.activeCompetition,storedLabel=storedCompetition==='women'?'Damen':storedCompetition==='open'?'Offen':'Herren',recordName=state.scheduledStandalone?eventName:competitionTitle(),winner=state.settings.mode==='doubleslottery'?lotteryLeaderNames().join(' & '):placements[0]||ordered[0]?.name||'';
-  return{id:`tournament-${Date.now()}`,scheduledEventId:state.scheduledEventId||'',scheduledSeasonId:state.scheduledSeasonId||assignedSeasonForTournament(state)?.id||'',standalone:!!state.scheduledStandalone,name:recordName,eventName,competition:storedCompetition,competitionLabel:storedLabel,date,mode:state.settings.mode,players:[...state.players],participantCount:state.players.length,winner,top3:ordered.slice(0,3).map(r=>r.name),playerProfileIds,settings:{...state.settings,name:recordName,eventName,competition:storedCompetition},matches:state.matches.map(m=>({...m})),results,createdAt:new Date().toISOString()};
+  const scheduledId=state.scheduledEventId,meritSource=scheduledId&&[...loadTournamentHistory(),...(seasonStore.seasons||[]).flatMap(s=>s.tournaments||[])].find(t=>(t.id===scheduledId||t.scheduledEventId===scheduledId)&&t.dcaMerit?.version===1);
+  return{id:`tournament-${Date.now()}`,scheduledEventId:scheduledId||'',scheduledSeasonId:state.scheduledSeasonId||assignedSeasonForTournament(state)?.id||'',standalone:!!state.scheduledStandalone,name:recordName,eventName,competition:storedCompetition,competitionLabel:storedLabel,date,mode:state.settings.mode,players:[...state.players],participantCount:state.players.length,winner,top3:ordered.slice(0,3).map(r=>r.name),playerProfileIds,settings:{...state.settings,name:recordName,eventName,competition:storedCompetition},matches:state.matches.map(m=>({...m})),results,createdAt:new Date().toISOString(),...(meritSource?{dcaMerit:meritSource.dcaMerit,endedEarly:!!state.endedEarly}:{})};
 }
 function loadTournamentHistory(){try{const data=JSON.parse(localStorage.getItem(TOURNAMENT_HISTORY_KEY)||'[]'),deleted=seasonStore?.deletedTournamentIds||{};return Array.isArray(data)?data.filter(item=>!deleted[item?.id]):[]}catch{return[]}}
 function saveTournamentToHistory(){
@@ -1906,6 +1911,12 @@ function renderSeasonImport(winner){
   card.innerHTML=`<h3>Turnier abschließen</h3><div class="grid"><label>Wertung (vor dem Start festgelegt)<select id="seasonImportSelect" disabled>${seasons.map(s=>`<option value="${esc(s.id)}" ${s.id===current.id?'selected':''}>${esc(s.name)}</option>`).join('')}</select><small>Die Zuordnung kann nach dem Turnierstart nicht mehr geändert werden.</small></label><label>Turnierdatum<input id="seasonTournamentDate" type="date" value="${recordDate}"></label></div><button id="addToSeasonBtn" class="primary">ABSCHLIESSEN &amp; IN „${esc(current.name)}“ SPEICHERN <span>→</span></button>`;
 }
 function renderResultsViewMode(){
+  const merit=$('#seasonMeritResults');merit?.classList.toggle('hidden',resultsViewMode!=='merit');
+  if(merit&&resultsViewMode==='merit'){
+    const records=publicTournamentRecords().filter(t=>!seasonStandingsLocked(seasonForPublicTournament(t)));
+    const rows=window.DcaMerit.rank(records,meritViennaDay());
+    merit.innerHTML='<h3>DCA Order of Merit</h3><p>Die besten 16 Ergebnisse aus 52 Wochen. Nur angekündigte Wertungs-Einzelturniere ab sechs Startern.</p>'+ (rows.length?'<div style="overflow:auto"><table><thead><tr><th>Platz</th><th>Spieler</th><th>Ergebnisse</th><th>Punkte</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.rank+'</td><td>'+esc(r.name)+'</td><td>'+r.best.length+' / '+r.count+'</td><td>'+r.points+'</td></tr>').join('')+'</tbody></table></div>':'<p>Noch keine abgeschlossenen Wertungsturniere.</p>');
+  }
   document.querySelectorAll('[data-results-view]').forEach(button=>button.classList.toggle('active',button.dataset.resultsView===resultsViewMode));$('#seasonLeagueResults')?.classList.toggle('hidden',resultsViewMode!=='leagues');$('#seasonStandaloneResults')?.classList.toggle('hidden',resultsViewMode!=='standalone');
 }
 function renderSeasonView(){
@@ -2200,6 +2211,11 @@ async function createPublicSchedule(){
   if(!date||!startTime||!name){alert('Bitte Datum, Startzeit und Bezeichnung vollständig eintragen.');return}
   if(date<todayIso()&&!confirm('Das gewählte Datum liegt in der Vergangenheit. Termin trotzdem eintragen?'))return;
   const label=competition==='women'?'Damen':competition==='men'?'Herren':'Offen',standalone=!season,record={id:`scheduled-${Date.now()}`,seasonId:season?.id||'',standalone,name,date,startTime,competition,competitionLabel:label,planned:true,players:[],participantCount:0,matches:[],results:[],createdAt:new Date().toISOString()},syncKey=season?SEASON_KEY:TOURNAMENT_HISTORY_KEY;
+  if($('#publicScheduleMerit')?.checked){
+    const viennaNow=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date()).replace(' ','T');
+    if(date+'T'+startTime<=viennaNow){alert('Ein Wertungsturnier muss vor Beginn angekündigt werden.');return}
+    record.dcaMerit={version:1,announcedOn:meritViennaDay()};
+  }
   if(season){season.tournaments=season.tournaments||[];season.tournaments.push(record);season.tournaments.sort((a,b)=>(a.date||'').localeCompare(b.date||''));saveSeason(season)}else{const history=loadTournamentHistory();history.push(record);localStorage.setItem(TOURNAMENT_HISTORY_KEY,JSON.stringify(history))}renderPublicHome();if(submit)submit.disabled=true;setStatus('Termin wird online gespeichert und anschließend kontrolliert …','saving');
   try{
     await T20Cloud.syncAll({force:true,keys:[syncKey]});
@@ -2514,7 +2530,8 @@ function selectLiveTvDuel(duels){
 }
 function renderTvView(){
   const container=$('#tvCompetitions');if(!container)return;
-  const duel=liveTvCompetitions().length?null:selectLiveTvDuel(loadClubDuels().duels);
+  const allDuels=[...loadClubDuels().duels,...tdsvPublished];
+  const duel=liveTvCompetitions().length?null:selectLiveTvDuel(allDuels)||tdsvPublished.find(item=>item.status==='completed'&&item.date===meritViennaDay());
   const tv=$('#tvSection'),duelSection=$('#clubDuelTvSection');
   if(tv&&!tv.classList.contains('hidden')){
     document.body.classList.toggle('tv-auto-duel',!!duel);
@@ -2527,7 +2544,7 @@ function renderTvView(){
   const updated=$('#tvUpdatedAt'),stamp=T20Cloud.lastSyncAt?new Date(T20Cloud.lastSyncAt):new Date();if(updated)updated.textContent=`Automatisch aktuell · ${stamp.toLocaleTimeString('de-AT',{hour:'2-digit',minute:'2-digit',second:'2-digit'})} Uhr`;
 }
 function stopTvRefresh(){if(tvRefreshTimer){clearInterval(tvRefreshTimer);tvRefreshTimer=null}}
-function startTvRefresh(){stopTvRefresh();tvRefreshTimer=setInterval(()=>{if($('#tvSection')?.classList.contains('hidden')||document.visibilityState==='hidden')return;renderTvView();T20Cloud.loadLiveTournament().catch(error=>console.warn('TV-Daten konnten nicht aktualisiert werden:',error))},12000)}
+function startTvRefresh(){stopTvRefresh();refreshTdsvPublished();tvRefreshTimer=setInterval(()=>{if($('#tvSection')?.classList.contains('hidden')||document.visibilityState==='hidden')return;renderTvView();refreshTdsvPublished();T20Cloud.loadLiveTournament().catch(error=>console.warn('TV-Daten konnten nicht aktualisiert werden:',error))},12000)}
 async function toggleTvFullscreen(){
   try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen()}catch(error){console.warn('Vollbild konnte nicht aktiviert werden:',error)}
   if('wakeLock'in navigator&&!tvWakeLock)try{tvWakeLock=await navigator.wakeLock.request('screen');tvWakeLock.addEventListener('release',()=>{tvWakeLock=null})}catch(error){console.warn('Bildschirm-Wachhaltefunktion ist nicht verfügbar:',error)}
@@ -2656,6 +2673,7 @@ function renderClubDuelSetup(){
   const members=(T20Cloud.publicMembers||[]).map(item=>item.nickname).filter(Boolean).sort((a,b)=>a.localeCompare(b,'de'));
   box.innerHTML=`<form id="clubDuelSetupForm"><div class="club-duel-form-head"><div><span class="eyebrow">NEUES VEREINSDUELL</span><h2>Begegnung einrichten</h2><p>Die TDSV-Vorlage ist fix. Beim Freundschaftsspiel kannst du das Format anpassen.</p></div><button class="secondary" type="button" data-duel-cancel>Abbrechen</button></div><div class="grid club-duel-main-fields"><label>Regelvorlage<select id="clubDuelMode"><option value="tdsv">TDSV-Steeldart</option><option value="friendly">Freundschaftsspiel</option></select></label><label>Datum<input id="clubDuelDate" type="date" value="${todayIso()}" required></label><label>Heimverein<input id="clubDuelHomeClub" value="${esc(appSettings.club.name||'Dartclub Achensee')}" maxlength="60" required></label><label>Gastverein<input id="clubDuelGuestClub" maxlength="60" placeholder="Name des Gastvereins" required></label><label>Spielort<input id="clubDuelVenue" maxlength="80" placeholder="z. B. Dartlokal Buchau"></label><label>Bezeichnung<input id="clubDuelName" maxlength="80" placeholder="optional"></label></div><div id="clubDuelFormatFields" class="club-duel-format-fields"><label>Start<select id="clubDuelStartScore"><option value="501">501</option><option value="301">301</option></select></label><label>Finish<select id="clubDuelOutMode"><option value="double">Double Out</option><option value="single">Single Out</option></select></label><label>Einzel<select id="clubDuelSingleLegs"><option value="2">Best of 3</option><option value="3" selected>Best of 5</option><option value="4">Best of 7</option><option value="5">Best of 9</option></select></label><label>Doppel<select id="clubDuelDoubleLegs"><option value="2" selected>Best of 3</option><option value="3">Best of 5</option><option value="4">Best of 7</option><option value="5">Best of 9</option></select></label><label>Einzel Abschnitt 1<input id="clubDuelFirstSingles" type="number" min="0" max="20" value="4"></label><label>Doppel<input id="clubDuelDoubles" type="number" min="0" max="20" value="2"></label><label>Einzel Abschnitt 3<input id="clubDuelLastSingles" type="number" min="0" max="20" value="4"></label></div><div class="club-duel-rosters"><label><span>Spieler ${esc(appSettings.club.name||'Heimverein')}</span><textarea id="clubDuelHomePlayers" rows="7" placeholder="Ein Name pro Zeile" required></textarea><small>Gespeicherte Mitglieder können übernommen oder Namen frei eingetragen werden.</small><div class="club-duel-member-chips">${members.map(name=>`<button type="button" data-duel-member="${esc(name)}">+ ${esc(name)}</button>`).join('')}</div></label><label><span>Spieler Gastverein</span><textarea id="clubDuelGuestPlayers" rows="7" placeholder="Ein Name pro Zeile" required></textarea><small>Mindestens 4, höchstens 6 Spieler bei TDSV.</small></label></div><div id="clubDuelSetupHint" class="club-duel-rule-hint"></div><button class="primary" type="submit">VEREINSDUELL ANLEGEN <span>→</span></button></form>`;
   updateClubDuelModeFields();
+  const mode=$('#clubDuelMode');if(mode){mode.querySelector('option[value="tdsv"]')?.remove();mode.value='friendly';updateClubDuelModeFields()}
 }
 function updateClubDuelModeFields(){
   const tdsv=$('#clubDuelMode')?.value!=='friendly',format=$('#clubDuelFormatFields');if(!format)return;
@@ -2665,6 +2683,7 @@ function updateClubDuelModeFields(){
 }
 function createClubDuel(form){
   if(!isAdmin())return;const mode=$('#clubDuelMode').value,homePlayers=parseClubRoster($('#clubDuelHomePlayers').value),guestPlayers=parseClubRoster($('#clubDuelGuestPlayers').value);
+  if(mode==='tdsv'){alert('Neue TDSV-Duelle bitte über „TDSV-Duell verwalten“ anlegen.');return}
   if(mode==='tdsv'&&(homePlayers.length<4||homePlayers.length>6||guestPlayers.length<4||guestPlayers.length>6)){alert('Für die TDSV-Vorlage benötigt jede Mannschaft mindestens 4 und höchstens 6 Spieler.');return}
   if(!homePlayers.length||!guestPlayers.length){alert('Bitte für beide Vereine Spieler eintragen.');return}
   const settings=mode==='tdsv'?{startScore:501,outMode:'double',singleLegsToWin:3,doubleLegsToWin:3,firstSingles:4,doubles:2,lastSingles:4}:{startScore:+$('#clubDuelStartScore').value,outMode:$('#clubDuelOutMode').value,singleLegsToWin:+$('#clubDuelSingleLegs').value,doubleLegsToWin:+$('#clubDuelDoubleLegs').value,firstSingles:+$('#clubDuelFirstSingles').value,doubles:+$('#clubDuelDoubles').value,lastSingles:+$('#clubDuelLastSingles').value};
@@ -2705,9 +2724,27 @@ function renderClubDuels(){
   if(selectedClubDuelId&&!visible.some(item=>item.id===selectedClubDuelId))selectedClubDuelId='';const selected=visible.find(item=>item.id===selectedClubDuelId)||null;
   $('#newClubDuelBtn')?.classList.toggle('hidden',!isAdmin()||clubDuelSetupOpen);
   const status=$('#clubDuelStatus');if(status)status.innerHTML=selected?'':live.length?`<div class="club-duel-live-list"><div><span class="eyebrow">LAUFEND</span><h2>${live.length===1?'Ein Vereinsduell ist':'Mehrere Vereinsduelle sind'} noch offen</h2></div>${live.map(duel=>{const score=clubDuelScore(duel);return `<button type="button" data-duel-open="${esc(duel.id)}"><span>${esc(duel.homeClub)} <b>${score.home}:${score.guest}</b> ${esc(duel.guestClub)}</span><small>${score.played}/${duel.matches.length} Begegnungen · öffnen →</small></button>`}).join('')}</div>`:'<div class="club-duel-empty"><span>🤝</span><div><h2>Noch kein laufendes Vereinsduell</h2><p>Neue Begegnungen werden unabhängig von Saison und Vereinsturnieren gespeichert.</p></div></div>';
+  $('#manageTdsvBtn')?.classList.toggle('hidden',!isAdmin());
+  if(!isAdmin()){const panel=$('#tdsvPrivatePanel');panel?.replaceChildren();if(panel)panel.hidden=true}
   renderClubDuelSetup();renderClubDuelLive(selected);const archive=$('#clubDuelHistory');if(archive)archive.innerHTML=history.length?history.map(clubDuelHistoryCard).join(''):'<p class="view-note">Noch keine abgeschlossenen Vereinsduelle gespeichert.</p>';
 }
-function showClubDuels(updateUrl=true,shell=isAdmin()?'internal':'public'){setShellMode(shell);hideMainSections();$('#clubDuelsSection')?.classList.remove('hidden');renderClubDuels();renderNavigation();if(updateUrl)updateAppUrl('vereinsduelle')}
+let tdsvPublished=[],tdsvReadBusy=false;
+async function refreshTdsvPublished(){
+  if(tdsvReadBusy||!T20Cloud.client)return;
+  tdsvReadBusy=true;
+  try{
+    const {data,error}=await T20Cloud.client.rpc('triple20_tdsv_public_results_v1');
+    if(error)return;
+    tdsvPublished=(data||[]).map(d=>({id:d.id,mode:'tdsv',homeClub:d.home_club,guestClub:d.guest_club,date:d.match_day,
+      createdAt:d.updated_at,status:d.status==='completed'?'completed':'live',
+      matches:Array.from({length:12},(_,i)=>({label:'Spiel '+(i+1),homePlayers:['Heim'],guestPlayers:['Gast'],
+        homeLegs:d.scores?.[i]?.[0]??null,guestLegs:d.scores?.[i]?.[1]??null}))}));
+    const panel=$('#tdsvPublicResults');if(panel)panel.innerHTML=tdsvPublished.map(d=>{const s=clubDuelScore(d);return '<p><b>'+esc(d.homeClub)+' – '+esc(d.guestClub)+'</b> · '+(d.status==='completed'?'Endstand':'Zwischenstand')+' '+s.home+':'+s.guest+' · Legs '+s.homeLegs+':'+s.guestLegs+'</p>'}).join('');
+    if(!$('#tvSection')?.classList.contains('hidden'))renderTvView();
+  }catch(error){console.warn('TDSV-Ergebnisse konnten nicht aktualisiert werden:',error)}
+  finally{tdsvReadBusy=false}
+}
+function showClubDuels(updateUrl=true,shell=isAdmin()?'internal':'public'){setShellMode(shell);hideMainSections();$('#clubDuelsSection')?.classList.remove('hidden');renderClubDuels();renderNavigation();refreshTdsvPublished();if(updateUrl)updateAppUrl('vereinsduelle')}
 function clubDuelTvUrl(id){const url=new URL(TRIPLE20_PUBLIC_URL);url.searchParams.set('bereich','vereinsduell-tv');url.searchParams.set('duell',id);return url.href}
 function showClubDuelTv(id='',updateUrl=true){selectedClubDuelId=id||selectedClubDuelId;hideMainSections();document.body.classList.add('club-duel-tv-mode');$('#clubDuelTvSection')?.classList.remove('hidden');renderClubDuelTv();if(updateUrl)updateAppUrl('vereinsduell-tv',{duell:selectedClubDuelId})}
 function renderClubDuelTv(duel=loadClubDuels().duels.find(item=>item.id===selectedClubDuelId&&!item.deletedAt)){
@@ -3181,7 +3218,8 @@ $('#brandHomeBtn')?.addEventListener('click',()=>showHome());
 $('#showNewsBtn')?.addEventListener('click',()=>scrollPublicSection('#publicFeatureStory'));
 $('#showEventsBtn')?.addEventListener('click',()=>scrollPublicSection('.public-next-panel'));
 $('#showPublicLiveBtn')?.addEventListener('click',()=>scrollPublicSection('.public-live-band'));
-$('#showRankingsBtn')?.addEventListener('click',()=>scrollPublicSection('.public-home-rankings'));
+function meritViennaDay(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Vienna',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())}
+$('#showRankingsBtn')?.addEventListener('click',()=>{resultsViewMode='leagues';showSeason()});
 $('#showClubInfoBtn')?.addEventListener('click',()=>showClubInfo());
 $('#showDashboardBtn')?.addEventListener('click',()=>showDashboard());
 $('#showInternalSeasonBtn')?.addEventListener('click',showInternalSeason);
@@ -3192,6 +3230,13 @@ $('#memberPreviewBackBtn')?.addEventListener('click',()=>showDashboard());
 $('#dashboardSection')?.addEventListener('click',event=>{const start=event.target.closest('[data-dashboard-tournament]');if(start){setActiveCompetition(start.dataset.dashboardTournament);showTournament()}});
 $('#showTournamentBtn').addEventListener('click',()=>{if(canManageTournament())showTournament()});
 $('#showClubDuelsBtn')?.addEventListener('click',()=>showClubDuels());
+$('#tdsvPrivatePanel')?.addEventListener('tdsv-saved',()=>refreshTdsvPublished());
+$('#manageTdsvBtn')?.addEventListener('click',async()=>{
+  if(!assertAdminAction())return;
+  const panel=$('#tdsvPrivatePanel');if(!panel)return;
+  try{const mod=await import('./tdsv-duels.mjs?v=20270101-170');await mod.openTdsv(panel)}
+  catch(error){panel.hidden=false;panel.textContent='TDSV-Verwaltung nicht verfügbar: '+error.message}
+});
 $('#newClubDuelBtn')?.addEventListener('click',()=>{if(!assertAdminAction())return;selectedClubDuelId='';clubDuelSetupOpen=true;renderClubDuels()});
 $('#clubDuelsSection')?.addEventListener('change',event=>{if(event.target.id==='clubDuelMode'){updateClubDuelModeFields();return}const player=event.target.closest('[data-duel-player]'),card=player?.closest('[data-duel-match]');if(card)saveClubDuelLineup(+card.dataset.duelMatch,card)});
 $('#clubDuelsSection')?.addEventListener('submit',event=>{if(event.target.id!=='clubDuelSetupForm')return;event.preventDefault();createClubDuel(event.target)});
@@ -3261,7 +3306,7 @@ $('#seasonActionSelect').addEventListener('change',e=>{const action=e.target.val
 $('#seasonForm').addEventListener('submit',e=>{e.preventDefault();updateSeasonFromForm()});
 $('#seasonSelect').addEventListener('change',e=>{selectedSeasonId=e.target.value;seasonFormOpen=false;seasonFormCreating=false;manualTournamentOpen=false;expandedSeasonTournamentIds.clear();persistSelectedSeason();renderSeasonView()});
 $('#seasonOverview').addEventListener('click',event=>{const button=event.target.closest('[data-season-standings-lock]');if(button)setSeasonStandingsLocked(button.dataset.seasonStandingsLock==='1')});
-document.querySelectorAll('[data-results-view]').forEach(button=>button.addEventListener('click',()=>{resultsViewMode=button.dataset.resultsView==='standalone'?'standalone':'leagues';renderResultsViewMode()}));
+document.querySelectorAll('[data-results-view]').forEach(button=>button.addEventListener('click',()=>{resultsViewMode=button.dataset.resultsView;renderResultsViewMode()}));
 document.querySelectorAll('.season-tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.season-tab').forEach(x=>x.classList.remove('active'));b.classList.add('active');['standings','tournaments','stats','honors'].forEach(tab=>$('#season'+tab[0].toUpperCase()+tab.slice(1))?.classList.toggle('hidden',b.dataset.seasonTab!==tab))}));
 $('#seasonStandalone')?.addEventListener('click',event=>{const remove=event.target.closest('[data-delete-standalone]');if(remove){deleteStandaloneTournament(remove.dataset.deleteStandalone);return}const button=event.target.closest('[data-standalone-detail]');if(!button)return;const id=String(button.dataset.standaloneDetail),box=document.getElementById(`standalone-details-${id}`),open=box?.classList.contains('hidden');if(open)expandedStandaloneTournamentIds.add(id);else expandedStandaloneTournamentIds.delete(id);renderStandaloneTournaments()});
 $('#seasonStandings').addEventListener('click',e=>{const mode=e.target.closest('[data-season-ranking-mode]');if(mode){seasonRankingMode=mode.dataset.seasonRankingMode==='total'?'total':'clean';localStorage.setItem('triple20_season_ranking_mode',seasonRankingMode);renderSeasonStandings();return}const toggle=e.target.closest('[data-season-mobile-toggle]');if(toggle){const name=toggle.dataset.seasonMobileToggle,details=[...document.querySelectorAll('[data-season-mobile-details]')].find(item=>item.dataset.seasonMobileDetails===name),open=toggle.getAttribute('aria-expanded')==='true';toggle.setAttribute('aria-expanded',String(!open));toggle.closest('.season-mobile-player')?.classList.toggle('is-open',!open);details?.classList.toggle('hidden',open);return}const el=e.target.closest('[data-season-player]');if(el){const row=calculateSeasonStandings().find(item=>item.name===el.dataset.seasonPlayer);showPlayerProfile(playerProfileReference(row||{name:el.dataset.seasonPlayer}))}});

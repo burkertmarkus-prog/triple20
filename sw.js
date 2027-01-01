@@ -1,7 +1,7 @@
-const CACHE_VERSION='triple20-shell-20261229-167';
+const CACHE_VERSION='triple20-shell-20270101-170';
 const DATA_CACHE='triple20-data-20261220-163';
 const APP_SHELL=[
-  './','./index.html','./styles.css','./double-ko.js','./app.js','./app.js?v=20261229-167','./pwa.js','./pwa.js?v=20261229-167','./supabase-2.112.4.js','./tippspiel.js','./manifest.webmanifest','./shop-products.json','./brand-assets/tyroldarts-logo-white.png','./brand-assets/dca-social-share.png',
+  './','./index.html','./styles.css','./double-ko.js','./app.js','./app.js?v=20270101-170','./pwa.js','./pwa.js?v=20270101-170','./dca-merit.js?v=20270101-170','./supabase-2.112.4.js','./tippspiel.js','./tippspiel.js?v=20270101-169','./manifest.webmanifest','./shop-products.json','./brand-assets/tyroldarts-logo-white.png','./brand-assets/dca-social-share.png',
   './icons/triple20-icon-192.png','./icons/triple20-icon-512.png','./icons/apple-touch-icon.png','./icons/triple20-icon.svg',
   './product-images/dartboard_aspar.jpg','./product-images/kameraautodarts.jpg','./product-images/led-stripe-autodarts.jpg',
   './product-images/red-dragon-nitrotech-shafts-v2.jpg','./product-images/red-dragon-razor-edge.jpg',
@@ -50,7 +50,7 @@ self.addEventListener('fetch',event=>{
     // Versionsabhaengige Programmdateien duerfen nie aus einem aelteren Cache
     // mit einer neuen index.html gemischt werden. Genau diese Mischung legt die
     // Navigation lahm, obwohl sich der Hamburger optisch noch oeffnen laesst.
-    if(/\.(?:html|css|js)$/i.test(url.pathname)){event.respondWith(networkFirst(request));return}
+    if(/\.(?:html|css|m?js)$/i.test(url.pathname)){event.respondWith(networkFirst(request));return}
     event.respondWith(caches.match(request).then(cached=>cached||staleWhileRevalidate(request)));return;
   }
   if(url.hostname==='cdn.jsdelivr.net'){event.respondWith(staleWhileRevalidate(request))}
