@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const rounds = [[3,1,2],[3,2,3],[4,3,4],[4,4,5],[5,5,7],[6,6,8],[7,7,9]];
+  const rounds = [[3,1,2],[3,2,3],[4,3,4],[4,4,5],[5,5,7],[6,5,7],[7,7,9]];
   const labels = ['1. Runde','2. Runde','3. Runde','Achtelfinale','Viertelfinale','Halbfinale','Finale'];
   const flashscoreRoot='https://www.flashscore.at';
   const flashscoreSchedule='/dart/welt/pdc-weltmeisterschaft/begegnungen/';
